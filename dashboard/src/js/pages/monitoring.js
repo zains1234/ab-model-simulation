@@ -15,6 +15,9 @@
   let experiments;
   let currentReport;
   let request = 0;
+  const trendConfigs = new Map();
+  let activeChart;
+  const trendByPanel = { "bucketing-panel": "allocation-trend", "engagement-panel": "ctr-trend" };
 
   function modelLabel(model) {
     return `<span class="monitoring-dot" style="background:${model.color}" aria-hidden="true"></span>${escape(model.name)}`;
@@ -33,37 +36,91 @@
     }).join("");
   }
 
+  function destroyTrend() {
+    activeChart?.destroy();
+    activeChart = undefined;
+  }
+
+  function mountVisibleTrend() {
+    const panel = tabs.find((tab) => tab.getAttribute("aria-selected") === "true")?.getAttribute("aria-controls");
+    const id = trendByPanel[panel];
+    const config = trendConfigs.get(id);
+    if (!config) return;
+    destroyTrend();
+
+    const canvas = element(`${id}-chart`);
+    const frame = canvas.parentElement;
+    const fallback = element(`${id}-fallback`);
+    frame.hidden = typeof window.Chart !== "function";
+    fallback.hidden = !frame.hidden;
+    if (frame.hidden) return;
+
+    try {
+      activeChart = new window.Chart(canvas, config);
+    } catch {
+      window.Chart.getChart(canvas)?.destroy();
+      frame.hidden = true;
+      fallback.hidden = false;
+    }
+  }
+
   function renderTrend(id, days, variants, series, showTargets = false) {
-    const values = series.flat().filter((value) => value !== null);
-    if (showTargets) values.push(...variants.map((model) => model.weight));
-    const step = showTargets ? 10 : 1;
-    const bottom = Math.max(0, Math.floor((Math.min(...values, 100) - step / 2) / step) * step);
-    const top = Math.max(bottom + step, Math.min(100, Math.ceil((Math.max(...values, 0) + step / 2) / step) * step));
-    const ticks = Array.from({ length: 5 }, (_, index) => bottom + index * (top - bottom) / 4);
-    const x = (index) => 48 + index * 428 / Math.max(1, days.length - 1);
-    const y = (value) => 139 - (value - bottom) * 123 / (top - bottom);
-    const grid = ticks.map((tick) => `<line class="monitoring-chart-grid" x1="48" x2="476" y1="${y(tick)}" y2="${y(tick)}"/>
-      <text x="0" y="${y(tick) + 4}">${tick}%</text>`).join("");
-    const lines = variants.map((model, index) => {
-      const target = showTargets
-        ? `<line x1="48" x2="476" y1="${y(model.weight)}" y2="${y(model.weight)}" stroke="${model.color}" stroke-opacity=".55" stroke-dasharray="5 4"/>`
-        : "";
-      const path = series[index].map((value, day, values) => {
-        if (value === null) return "";
-        const command = day === 0 || values[day - 1] === null ? "M" : "L";
-        return `${command}${x(day)} ${y(value)}`;
-      }).join(" ");
-      const dots = series[index].map((value, day) => value === null ? "" :
-        `<circle cx="${x(day)}" cy="${y(value)}" r="2" fill="${model.color}"/>`).join("");
-      return `${target}<path d="${path}" fill="none" stroke="${model.color}" stroke-width="2"/>${dots}`;
-    }).join("");
-    const labels = Array.from(new Set([0, Math.floor(days.length / 2), days.length - 1])).map((day) =>
-      `<text text-anchor="middle" x="${x(day)}" y="161">${formatDate(days[day].date)}</text>`).join("");
-    element(id).innerHTML = `<svg class="monitoring-chart" viewBox="0 0 500 174" aria-hidden="true">${grid}${lines}${labels}</svg>
-      <div class="monitoring-chart-legend">${variants.map((model) => `<span>${modelLabel(model)}</span>`).join("")}</div>
-      <details class="monitoring-chart-data"><summary>View daily values</summary>
+    const labels = days.map(({ date }) => formatDate(date));
+    const datasets = variants.map((model, index) => ({
+      label: model.name,
+      data: series[index],
+      borderColor: model.color,
+      backgroundColor: model.color,
+      borderWidth: 2,
+      pointRadius: 2,
+      pointHoverRadius: 4,
+      spanGaps: false,
+      order: 0
+    }));
+    if (showTargets) {
+      datasets.push(...variants.map((model) => ({
+        label: `${model.name} target`,
+        data: labels.map(() => model.weight),
+        borderColor: model.color,
+        backgroundColor: model.color,
+        borderWidth: 1,
+        borderDash: [5, 4],
+        pointRadius: 0,
+        pointHoverRadius: 0,
+        order: 1
+      })));
+    }
+    trendConfigs.set(id, {
+      type: "line",
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          x: { grid: { display: false }, ticks: { maxTicksLimit: 8, maxRotation: 0 } },
+          y: {
+            grace: "10%",
+            suggestedMin: showTargets ? undefined : 0,
+            ticks: { callback: (value) => `${value}%` }
+          }
+        },
+        plugins: {
+          legend: { labels: { usePointStyle: true, filter: (item) => item.datasetIndex < variants.length } },
+          tooltip: {
+            filter: (item) => item.datasetIndex < variants.length,
+            callbacks: { label: (item) => `${item.dataset.label}: ${percent(item.parsed.y)}` }
+          }
+        }
+      }
+    });
+
+    const table = element(id);
+    const wasOpen = table.querySelector("details")?.open;
+    table.innerHTML = `<details class="monitoring-chart-data"${wasOpen ? " open" : ""}><summary>View daily values</summary>
         <table><thead><tr><th scope="col">Date</th>${variants.map((model) => `<th scope="col">${escape(model.name)}</th>`).join("")}</tr></thead>
-        <tbody>${days.map((day, index) => `<tr><th scope="row">${formatDate(day.date)}</th>${series.map((values) =>
+        <tbody>${labels.map((label, index) => `<tr><th scope="row">${label}</th>${series.map((values) =>
           `<td>${percent(values[index])}</td>`).join("")}</tr>`).join("")}</tbody></table>
       </details>`;
   }
@@ -165,6 +222,9 @@
 
   async function refresh() {
     const id = ++request;
+    destroyTrend();
+    trendConfigs.clear();
+    currentReport = undefined;
     const experiment = experiments.find(({ id }) => id === element("monitoring-experiment").value);
     try {
       const report = await window.MonitoringService.getMonitoring({
@@ -180,6 +240,7 @@
       element("monitoring-context").textContent = [experiment.status, ...Object.values(experiment.target)].join(" · ");
       renderReport(report, experiment, variants);
       currentReport = { report, variants };
+      mountVisibleTrend();
       element("monitoring-error").classList.add("hidden");
     } catch {
       if (id === request) showError();
@@ -188,6 +249,8 @@
 
   const tabs = Array.from(document.querySelectorAll(".monitoring-tabs [role=tab]"));
   function selectTab(selected) {
+    if (selected.getAttribute("aria-selected") === "true") return;
+    destroyTrend();
     tabs.forEach((tab) => {
       const active = tab === selected;
       tab.classList.toggle("active", active);
@@ -195,6 +258,7 @@
       tab.tabIndex = active ? 0 : -1;
       element(tab.getAttribute("aria-controls")).hidden = !active;
     });
+    mountVisibleTrend();
   }
   tabs.forEach((tab, index) => {
     tab.addEventListener("click", () => selectTab(tab));
@@ -219,7 +283,9 @@
       element("monitoring-experiment").addEventListener("change", refresh);
       element("monitoring-range").addEventListener("change", refresh);
       element("monitoring-placement").addEventListener("change", () => {
-        if (currentReport) renderPlacements(currentReport.report, currentReport.variants);
+        if (!currentReport) return;
+        renderPlacements(currentReport.report, currentReport.variants);
+        if (!element("engagement-panel").hidden) mountVisibleTrend();
       });
       await refresh();
     } catch {

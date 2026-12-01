@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/css/pages/monitoring.css">
   <script src="/js/shared/components.js" defer></script>
   <script src="/js/services/monitoringService.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js" defer></script>
   <script src="/js/pages/monitoring.js" defer></script>
 </head>
 <body>
@@ -85,6 +86,10 @@
       <section class="monitoring-panel" aria-labelledby="allocation-trend-heading">
         <h2 id="allocation-trend-heading">Daily assignment share</h2>
         <p class="monitoring-description">Dashed lines show configured model weights.</p>
+        <div class="monitoring-chart-frame" hidden>
+          <canvas id="allocation-trend-chart" aria-hidden="true"></canvas>
+        </div>
+        <p id="allocation-trend-fallback" class="monitoring-description" hidden>Chart unavailable. View the daily values below.</p>
         <div id="allocation-trend"></div>
       </section>
       <section class="monitoring-panel" aria-labelledby="consistency-heading">
@@ -120,6 +125,10 @@
       <section class="monitoring-panel" aria-labelledby="ctr-trend-heading">
         <h2 id="ctr-trend-heading">Daily recommendation CTR</h2>
         <p class="monitoring-description">Recommendation clicks per impression by assigned model.</p>
+        <div class="monitoring-chart-frame" hidden>
+          <canvas id="ctr-trend-chart" aria-hidden="true"></canvas>
+        </div>
+        <p id="ctr-trend-fallback" class="monitoring-description" hidden>Chart unavailable. View the daily values below.</p>
         <div id="ctr-trend"></div>
       </section>
       <div class="monitoring-trends">

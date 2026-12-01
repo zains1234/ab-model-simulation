@@ -37,10 +37,11 @@
 .monitoring-allocation-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; font-size: 11px; }
 .monitoring-allocation-track { display: flex; height: 10px; overflow: hidden; border-radius: 3px; background: var(--soft); }
 .monitoring-dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; vertical-align: 1px; }
-.monitoring-chart { display: block; width: 100%; height: auto; margin-top: 12px; }
-.monitoring-chart text { fill: #555; font-size: 12px; }
-.monitoring-chart-grid { stroke: var(--line); }
-.monitoring-chart-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; font-size: 11px; }
+.monitoring-chart-frame {
+  position: relative;
+  height: clamp(220px, 34vw, 320px);
+  margin-top: 12px;
+}
 .monitoring-chart-data { margin-top: 12px; font-size: 11px; }
 .monitoring-chart-data summary { cursor: pointer; }
 .monitoring-chart-data table { min-width: 0; }
