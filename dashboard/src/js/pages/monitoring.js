@@ -7,8 +7,7 @@
   const element = (id) => document.getElementById(id);
   const formatDate = (iso) => dates.format(new Date(iso));
   const percent = (value) => value === null ? "—" : value.toFixed(2) + "%";
-  const total = (rows, key) => rows.reduce((sum, row) => sum + row[key], 0);
-  const ratio = (part, whole, scale = 100) => whole ? part / whole * scale : null;
+  const decimal = (value) => value?.toFixed(2) ?? "—";
   const signed = (value, unit) => value === null ? "—" : `${value >= 0.005 ? "+" : ""}${(Math.abs(value) < 0.005 ? 0 : value).toFixed(2)}${unit}`;
   const escape = (value) => String(value).replace(/[&<>"']/g, (char) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -23,16 +22,16 @@
     return `<span class="monitoring-dot" style="background:${model.color}" aria-hidden="true"></span>${escape(model.name)}`;
   }
 
-  function renderAllocation(models, shares, eligible, assigned) {
-    element("allocation-bars").innerHTML = [["Configured", models.map((model) => model.weight)], ["Observed", shares]]
-      .map(([label, values]) => `<div class="monitoring-allocation-row">
-        <span>${label}</span><div class="monitoring-allocation-track">${models.map((model, index) =>
-          `<span style="width:${values[index]}%;background:${model.color}"></span>`).join("")}</div></div>`).join("");
-    element("allocation-rows").innerHTML = models.map((model, index) => {
-      const delta = signed(shares[index] === null ? null : shares[index] - model.weight, " pp");
-      return `<tr><th scope="row">${modelLabel(model)}</th><td>${percent(model.weight)}</td>
-        <td>${counts.format(Math.round(eligible * model.weight / 100))}</td><td>${percent(shares[index])}</td>
-        <td>${counts.format(assigned[index])}</td><td>${delta}</td></tr>`;
+  function renderAllocation(rows, label) {
+    element("allocation-bars").innerHTML = [["Configured", "configuredWeight"], ["Observed", "observedShare"]]
+      .map(([name, key]) => `<div class="monitoring-allocation-row">
+        <span>${name}</span><div class="monitoring-allocation-track">${rows.map((row) =>
+          `<span style="width:${key === "configuredWeight" ? row[key] : row[key].value ?? 0}%;background:${row.model === null ? "#d1d5db" : label(row.model).color}"></span>`).join("")}</div></div>`).join("");
+    element("allocation-rows").innerHTML = rows.map((row) => {
+      const model = row.model === null ? { name: "Unassigned", color: "#d1d5db" } : label(row.model);
+      return `<tr><th scope="row">${modelLabel(model)}</th><td>${percent(row.configuredWeight)}</td>
+        <td>${counts.format(row.expectedUsers)}</td><td>${percent(row.observedShare.value)}</td>
+        <td>${counts.format(row.observedShare.numerator)}</td><td>${signed(row.gap, " pp")}</td></tr>`;
     }).join("");
   }
 
@@ -125,99 +124,90 @@
       </details>`;
   }
 
-  function renderSummary(report, experiment, variants, shares) {
-    const clicks = total(report.models, "clicks");
-    const impressions = total(report.models, "impressions");
-    element("eligible-users").textContent = counts.format(report.eligibleUsers);
-    element("unassigned-users").textContent = counts.format(report.unassignedUsers);
-    element("unassigned-share").textContent = `${percent(ratio(report.unassignedUsers, report.eligibleUsers))} of eligible users`;
-    element("recommendation-ctr").textContent = percent(ratio(clicks, impressions));
-    element("recommendation-volume").textContent = `${counts.format(clicks)} clicks / ${counts.format(impressions)} impressions`;
-    element("engaged-reads").textContent = counts.format(total(report.models, "engagedReads"));
+  function renderSummary(summary, baseline, label) {
+    element("eligible-users").textContent = counts.format(summary.eligibleUsers);
+    element("unassigned-users").textContent = counts.format(summary.unassigned.numerator);
+    element("unassigned-share").textContent = `${percent(summary.unassigned.value)} of eligible users`;
+    element("recommendation-ctr").textContent = percent(summary.ctr.value);
+    element("recommendation-volume").textContent = `${counts.format(summary.ctr.numerator)} clicks / ${counts.format(summary.ctr.denominator)} impressions`;
+    element("engaged-reads").textContent = counts.format(summary.engagedReads);
 
-    const gaps = variants.map((model, index) => ({ name: model.name, value: shares[index] - model.weight }));
-    const largest = gaps.reduce((a, b) => Math.abs(a.value) >= Math.abs(b.value) ? a : b);
-    element("summary-health").textContent = report.eligibleUsers
-      ? `Largest model gap: ${largest.name} (${signed(largest.value, " pp")}). ${counts.format(report.unassignedUsers)} observed unassigned users.`
-      : "No eligible users in this period.";
-
-    const metrics = report.models.map((row) => ({
-      ...row, ctr: ratio(row.clicks, row.impressions), readRate: ratio(row.engagedReads, row.assignedUsers, 1000)
-    }));
-    const baseline = metrics.find((row) => row.name === experiment.baselineModel);
-    const lift = (value, reference) => value === null || !reference ? null : (value / reference - 1) * 100;
-    const best = (key) => metrics.reduce((leader, row) =>
-      row[key] !== null && (!leader || row[key] > leader[key]) ? row : leader, null);
-    const bestCtr = best("ctr");
-    const bestReads = best("readRate");
-    const leader = (row, key, label) => {
-      if (!row) return `${label} unavailable.`;
-      if (metrics.filter((candidate) => candidate[key] === row[key]).length > 1) return `${label} tied.`;
-      const change = lift(row[key], baseline?.[key]);
-      return `${label}: ${row.name}${change > 0 ? ` (${signed(change, "%")} vs. ${baseline.name})` : ""}.`;
+    const gap = summary.largestGap;
+    element("summary-health").textContent = [
+      gap ? `Largest model gap: ${gap.model} (${signed(gap.gap, " pp")}).` : "",
+      `${counts.format(summary.unassigned.numerator)} observed unassigned users.`
+    ].filter(Boolean).join(" ");
+    const leader = (leaders, metric, liftKey) => {
+      if (!leaders.length) return `${metric} unavailable.`;
+      if (leaders.length > 1) return `${metric} tied.`;
+      const name = leaders[0];
+      const lift = summary.models.find((row) => row.model === name)[liftKey];
+      return `${metric}: ${name}${lift > 0 ? ` (${signed(lift, "%")} vs. ${baseline.model})` : ""}.`;
     };
-    element("summary-lift").textContent = `${leader(bestCtr, "ctr", "Highest CTR")} ${leader(bestReads, "readRate", "Highest read rate")}`;
-    element("overview-rows").innerHTML = metrics.map((row) => {
-      const model = variants.find((variant) => variant.name === row.name);
-      const isBaseline = row.name === experiment.baselineModel;
-      return `<tr><th scope="row">${modelLabel(model)}${isBaseline ? ' <span class="muted">(mock baseline)</span>' : ""}</th>
-        <td>${counts.format(row.assignedUsers)}</td><td>${percent(ratio(row.assignedUsers, report.eligibleUsers))}</td>
-        <td>${percent(row.ctr)} (${counts.format(row.clicks)} / ${counts.format(row.impressions)})</td>
-        <td>${isBaseline ? "Baseline" : signed(lift(row.ctr, baseline?.ctr), "%")}</td>
-        <td>${row.readRate?.toFixed(1) ?? "—"} (${counts.format(row.engagedReads)} / ${counts.format(row.assignedUsers)})</td>
-        <td>${isBaseline ? "Baseline" : signed(lift(row.readRate, baseline?.readRate), "%")}</td></tr>`;
+    element("summary-lift").textContent = `${leader(summary.ctrLeaders, "Highest CTR", "ctrLift")} ${leader(summary.readLeaders, "Highest read rate", "readLift")}`;
+    element("overview-caption").textContent = baseline
+      ? `All experiment placements. Lift is relative to ${baseline.model} (${baseline.label}).`
+      : "All experiment placements.";
+    element("overview-rows").innerHTML = summary.models.map((row) => {
+      const isBaseline = row.model === baseline?.model;
+      return `<tr><th scope="row">${modelLabel(label(row.model))}${isBaseline ? ` <span class="muted">(${escape(baseline.label)})</span>` : ""}</th>
+        <td>${counts.format(row.assignedUsers)}</td><td>${percent(row.observedShare.value)}</td>
+        <td>${percent(row.ctr.value)} (${counts.format(row.ctr.numerator)} / ${counts.format(row.ctr.denominator)})</td>
+        <td>${isBaseline ? "Baseline" : signed(row.ctrLift, "%")}</td>
+        <td>${row.readsPerThousand.value?.toFixed(1) ?? "—"} (${counts.format(row.readsPerThousand.numerator)} / ${counts.format(row.readsPerThousand.denominator)})</td>
+        <td>${isBaseline ? "Baseline" : signed(row.readLift, "%")}</td></tr>`;
     }).join("");
   }
 
-  function renderModelRates(id, variants, rows, numerator, denominator, format, scale) {
-    element(id).innerHTML = variants.map((model) => {
-      const row = rows.find(({ name }) => name === model.name);
-      return `<tr><th scope="row">${modelLabel(model)}</th><td>${counts.format(row[numerator])}</td>
-        <td>${counts.format(row[denominator])}</td><td>${format(ratio(row[numerator], row[denominator], scale))}</td></tr>`;
-    }).join("");
+  function renderModelRates(id, rows, label, format = percent) {
+    element(id).innerHTML = rows.map(({ model, rate }) =>
+      `<tr><th scope="row">${modelLabel(label(model))}</th><td>${counts.format(rate.numerator)}</td>
+        <td>${counts.format(rate.denominator)}</td><td>${format(rate.value)}</td></tr>`).join("");
   }
 
-  function renderPlacements(report, variants) {
-    const selected = element("monitoring-placement").value;
-    const includesPlacement = (row) => !selected || row.eventKey === selected;
-    element("comparison-rows").innerHTML = report.placements.filter(includesPlacement).map((row) => {
-      const model = variants.find(({ name }) => name === row.model);
-      const assigned = report.models.find(({ name }) => name === row.model).assignedUsers;
-      return `<tr><th scope="row">${escape(row.eventKey)}</th><td>${modelLabel(model)}</td>
-        <td>${counts.format(assigned)}</td><td>${counts.format(row.exposedUsers)}</td>
+  function trendSeries(days, variants) {
+    return variants.map(({ name }) => days.map((day) =>
+      day.models.find(({ model }) => model === name)?.rate.value ?? null));
+  }
+
+  function renderPlacements(engagement, variants, label) {
+    const selected = element("monitoring-placement").value || null;
+    const rows = engagement.placements.filter(({ eventKey }) => selected === null || eventKey === selected);
+    element("comparison-rows").innerHTML = rows.map((row) =>
+      `<tr><th scope="row">${escape(row.eventKey)}</th><td>${modelLabel(label(row.model))}</td>
+        <td>${counts.format(row.assignedUsers)}</td><td>${counts.format(row.exposedUsers)}</td>
         <td>${counts.format(row.impressions)}</td><td>${counts.format(row.clicks)}</td>
-        <td>${percent(ratio(row.clicks, row.impressions))}</td><td>${counts.format(row.engagedReads)}</td>
-        <td>${ratio(row.engagedReads, assigned, 1000)?.toFixed(1) ?? "—"}</td></tr>`;
-    }).join("");
-    renderTrend("ctr-trend", report.daily, variants, variants.map((model) => report.daily.map((day) => {
-      const rows = day.placements.filter((row) => includesPlacement(row) && row.model === model.name);
-      return ratio(total(rows, "clicks"), total(rows, "impressions"));
-    })));
+        <td>${percent(row.ctr.value)}</td><td>${counts.format(row.engagedReads)}</td>
+        <td>${row.readsPerThousand.value?.toFixed(1) ?? "—"}</td></tr>`).join("");
+    const { daily } = engagement.ctrTrends.find(({ eventKey }) => eventKey === selected);
+    renderTrend("ctr-trend", daily, variants, trendSeries(daily, variants));
   }
 
-  function renderReport(report, experiment, variants) {
-    const models = [...variants, {
-      name: "Unassigned", color: "#d1d5db", weight: Math.max(0, 100 - total(variants, "weight"))
-    }];
-    const assigned = [...variants.map((model) => report.models.find(({ name }) => name === model.name).assignedUsers),
-      report.unassignedUsers];
-    const shares = assigned.map((users) => ratio(users, report.eligibleUsers));
-    const { startDate, endDate } = report.period;
-    element("monitoring-period").textContent = `Sample period · ${formatDate(startDate)}–${formatDate(endDate)} ${endDate.slice(0, 4)}`;
-    renderSummary(report, experiment, variants, shares);
-    renderAllocation(models, shares, report.eligibleUsers, assigned);
-    renderTrend("allocation-trend", report.daily, variants, variants.map((model) => report.daily.map((day) =>
-      ratio(day.models.find(({ name }) => name === model.name).assignedUsers, day.eligibleUsers))), true);
-    renderModelRates("consistency-rows", variants, report.models, "sameModelUsers", "repeatAssignments", percent, 100);
-    renderModelRates("depth-rows", variants, report.models, "articleViews", "sessions", (value) => value?.toFixed(2) ?? "—", 1);
-    renderModelRates("returns-rows", variants, report.models, "returnedUsers", "followUpUsers", percent, 100);
-    renderPlacements(report, variants);
+  function renderReport(report, variants, label) {
+    const { experiment, period, provenance, summary, bucketing, engagement } = report;
+    element("monitoring-provenance").textContent = provenance;
+    element("monitoring-context").textContent = [experiment.status, ...Object.values(experiment.target)].join(" · ");
+    const periodDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
+    element("monitoring-period").textContent = periodDate.formatRange(new Date(period.startDate), new Date(period.endDate));
+    renderSummary(summary, experiment.baseline, label);
+    renderAllocation(bucketing.allocation, label);
+    renderTrend("allocation-trend", bucketing.dailyShare, variants, trendSeries(bucketing.dailyShare, variants), true);
+    renderModelRates("exposure-rows", bucketing.exposure, label);
+    renderModelRates("consistency-rows", bucketing.consistency, label);
+    renderModelRates("depth-rows", engagement.depth, label, decimal);
+    renderModelRates("returns-rows", engagement.returns, label);
+    renderPlacements(engagement, variants, label);
   }
 
-  function showError() {
-    const error = element("monitoring-error");
-    error.textContent = "Unable to load monitoring data for this selection.";
-    error.classList.remove("hidden");
+  function setState(state, message = "") {
+    const ready = state === "ready";
+    element("monitoring-results").hidden = !ready;
+    element("monitoring-results").setAttribute("aria-busy", String(state === "loading"));
+    element("monitoring-provenance").hidden = !ready;
+    element("monitoring-context").hidden = !ready;
+    element("monitoring-period").hidden = !ready;
+    element("monitoring-status").textContent = state === "error" ? "" : message;
+    element("monitoring-error").textContent = state === "error" ? message : "";
   }
 
   async function refresh() {
@@ -225,25 +215,30 @@
     destroyTrend();
     trendConfigs.clear();
     currentReport = undefined;
-    const experiment = experiments.find(({ id }) => id === element("monitoring-experiment").value);
+    setState("loading", "Loading monitoring data…");
+    const experiment = experiments[Number(element("monitoring-experiment").value)];
     try {
       const report = await window.MonitoringService.getMonitoring({
-        experimentId: experiment.id, days: Number(element("monitoring-range").value)
+        experimentId: experiment.id, version: experiment.version, days: Number(element("monitoring-range").value)
       });
       if (id !== request) return;
-      const variants = experiment.models.map((model, index) => ({ ...model, color: colors[index % colors.length] }));
+      if (!report) {
+        setState("empty", "No monitoring data for this selection.");
+        return;
+      }
+      const variants = report.experiment.models.map((model, index) => ({ ...model, color: colors[index % colors.length] }));
+      const label = (name) => variants.find((model) => model.name === name);
       const placement = element("monitoring-placement");
       const selected = placement.value;
       placement.replaceChildren(new Option("All experiment placements", ""),
-        ...experiment.eventKeys.map((key) => new Option(key, key)));
-      if (experiment.eventKeys.includes(selected)) placement.value = selected;
-      element("monitoring-context").textContent = [experiment.status, ...Object.values(experiment.target)].join(" · ");
-      renderReport(report, experiment, variants);
-      currentReport = { report, variants };
+        ...report.experiment.eventKeys.map((key) => new Option(key, key)));
+      if (report.experiment.eventKeys.includes(selected)) placement.value = selected;
+      renderReport(report, variants, label);
+      currentReport = { engagement: report.engagement, variants, label };
+      setState("ready");
       mountVisibleTrend();
-      element("monitoring-error").classList.add("hidden");
     } catch {
-      if (id === request) showError();
+      if (id === request) setState("error", "Unable to load monitoring data for this selection.");
     }
   }
 
@@ -276,20 +271,27 @@
   });
 
   async function init() {
+    setState("loading", "Loading monitoring experiments…");
     try {
       experiments = await window.MonitoringService.listExperiments();
-      element("monitoring-experiment").replaceChildren(...experiments.map((experiment) =>
-        new Option(`${experiment.name} · v${experiment.version}`, experiment.id)));
+      if (!experiments.length) {
+        setState("empty", "No experiments are available for monitoring.");
+        return;
+      }
+      element("monitoring-experiment").replaceChildren(...experiments.map((experiment, index) =>
+        new Option(`${experiment.name} · v${experiment.version}`, String(index))));
+      element("monitoring-experiment").disabled = false;
+      element("monitoring-range").disabled = false;
       element("monitoring-experiment").addEventListener("change", refresh);
       element("monitoring-range").addEventListener("change", refresh);
       element("monitoring-placement").addEventListener("change", () => {
         if (!currentReport) return;
-        renderPlacements(currentReport.report, currentReport.variants);
+        renderPlacements(currentReport.engagement, currentReport.variants, currentReport.label);
         if (!element("engagement-panel").hidden) mountVisibleTrend();
       });
       await refresh();
     } catch {
-      showError();
+      setState("error", "Unable to load monitoring experiments.");
     }
   }
 
