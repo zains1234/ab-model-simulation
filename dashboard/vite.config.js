@@ -115,7 +115,8 @@ module.exports = defineConfig({
       input: {
         index: resolve(PAGES_ROOT, 'index.html'),
         configuration: resolve(PAGES_ROOT, 'configuration.html'),
-        simulation: resolve(PAGES_ROOT, 'simulation.html')
+        simulation: resolve(PAGES_ROOT, 'simulation.html'),
+        monitoring: resolve(PAGES_ROOT, 'monitoring.html')
       }
     }
   }

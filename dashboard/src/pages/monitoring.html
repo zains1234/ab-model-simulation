@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Monitoring — ABTEST</title>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/layout.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/pages/monitoring.css">
+  <script src="/js/shared/components.js" defer></script>
+  <script src="/js/services/monitoringService.js" defer></script>
+  <script src="/js/pages/monitoring.js" defer></script>
+</head>
+<body>
+  <div id="shared_header"></div>
+  <main class="monitoring">
+    <div class="page-heading">
+      <div>
+        <h1>Monitoring</h1>
+        <p class="sub">Compare traffic allocation and recommendation engagement.</p>
+      </div>
+      <span class="monitoring-preview">Mock data preview</span>
+    </div>
+
+    <div class="monitoring-filters">
+      <label class="input-container">Experiment
+        <select id="monitoring-experiment"></select>
+      </label>
+      <label class="input-container">Date range
+        <select id="monitoring-range">
+          <option value="7">Last 7 days</option>
+          <option value="14">Last 14 days</option>
+        </select>
+      </label>
+    </div>
+    <p id="monitoring-context" class="monitoring-context muted"></p>
+    <p id="monitoring-period" class="muted" role="status"></p>
+
+    <p id="monitoring-error" class="error hidden" role="alert"></p>
+    <div class="tabs monitoring-tabs" role="tablist" aria-label="Monitoring views">
+      <button class="tab active" type="button" role="tab" id="summary-tab" aria-controls="summary-panel" aria-selected="true">Summary</button>
+      <button class="tab" type="button" role="tab" id="bucketing-tab" aria-controls="bucketing-panel" aria-selected="false" tabindex="-1">Bucketing &amp; Config Health</button>
+      <button class="tab" type="button" role="tab" id="engagement-tab" aria-controls="engagement-panel" aria-selected="false" tabindex="-1">User Engagement &amp; Media Impact</button>
+    </div>
+
+    <div class="monitoring-tab-panel" id="summary-panel" role="tabpanel" aria-labelledby="summary-tab" tabindex="0">
+      <section class="monitoring-kpis" aria-label="Key metrics">
+        <div class="monitoring-panel"><h2>Eligible users</h2><strong id="eligible-users"></strong><p>Unique users in the experiment</p></div>
+        <div class="monitoring-panel"><h2>Unassigned users</h2><strong id="unassigned-users"></strong><p id="unassigned-share"></p></div>
+        <div class="monitoring-panel"><h2>Recommendation CTR</h2><strong id="recommendation-ctr"></strong><p id="recommendation-volume"></p></div>
+        <div class="monitoring-panel"><h2>Engaged reads</h2><strong id="engaged-reads"></strong><p>Attributed to recommendation clicks</p></div>
+      </section>
+
+      <section class="monitoring-panel" aria-labelledby="summary-health-heading">
+        <h2 id="summary-health-heading">Split health and engagement lift</h2>
+        <p class="monitoring-description" id="summary-health"></p>
+        <p class="monitoring-description" id="summary-lift"></p>
+      </section>
+      <section class="monitoring-panel" aria-labelledby="overview-heading">
+        <h2 id="overview-heading">Model overview</h2>
+        <p class="monitoring-description">All experiment placements. Lift is relative to the mock comparison baseline.</p>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="overview-heading">
+          <table aria-labelledby="overview-heading">
+            <thead><tr><th scope="col">Model</th><th scope="col">Assigned users</th><th scope="col">Observed share</th><th scope="col">CTR (clicks / impressions)</th><th scope="col">CTR lift</th><th scope="col">Engaged reads / 1,000 assigned</th><th scope="col">Read-rate lift</th></tr></thead>
+            <tbody id="overview-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="monitoring-tab-panel" id="bucketing-panel" role="tabpanel" aria-labelledby="bucketing-tab" tabindex="0" hidden>
+      <section class="monitoring-panel" aria-labelledby="allocation-heading">
+        <h2 id="allocation-heading">Traffic split health</h2>
+        <p class="monitoring-description">Configured weights and observed share of unique eligible users across the experiment.</p>
+        <div id="allocation-bars" class="monitoring-allocation" aria-hidden="true"></div>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="allocation-heading">
+          <table aria-labelledby="allocation-heading">
+            <thead><tr><th scope="col">Model</th><th scope="col">Configured</th><th scope="col">Expected users</th><th scope="col">Observed</th><th scope="col">Observed users</th><th scope="col">Difference</th></tr></thead>
+            <tbody id="allocation-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="monitoring-panel" aria-labelledby="allocation-trend-heading">
+        <h2 id="allocation-trend-heading">Daily assignment share</h2>
+        <p class="monitoring-description">Dashed lines show configured model weights.</p>
+        <div id="allocation-trend"></div>
+      </section>
+      <section class="monitoring-panel" aria-labelledby="consistency-heading">
+        <h2 id="consistency-heading">Assignment consistency</h2>
+        <p class="monitoring-description">Same-model rate among users with at least two eligible assignment observations within this version.</p>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="consistency-heading">
+          <table aria-labelledby="consistency-heading">
+            <thead><tr><th scope="col">Initial model</th><th scope="col">Users who kept their model</th><th scope="col">Users with repeat assignments</th><th scope="col">Sticky rate</th></tr></thead>
+            <tbody id="consistency-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="monitoring-tab-panel" id="engagement-panel" role="tabpanel" aria-labelledby="engagement-tab" tabindex="0" hidden>
+      <div class="monitoring-placement">
+        <label class="input-container">Placement
+          <select id="monitoring-placement">
+            <option value="">All experiment placements</option>
+          </select>
+        </label>
+      </div>
+      <section class="monitoring-panel" aria-labelledby="comparison-heading">
+        <h2 id="comparison-heading">Model comparison by placement</h2>
+        <p class="monitoring-description">Read rates use all users assigned to the model during the selected period.</p>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="comparison-heading">
+          <table aria-labelledby="comparison-heading">
+            <thead><tr><th scope="col">Placement</th><th scope="col">Model</th><th scope="col">Assigned users</th><th scope="col">Exposed users</th><th scope="col">Impressions</th><th scope="col">Clicks</th><th scope="col">CTR</th><th scope="col">Engaged reads</th><th scope="col">Reads / 1,000 assigned</th></tr></thead>
+            <tbody id="comparison-rows"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="monitoring-panel" aria-labelledby="ctr-trend-heading">
+        <h2 id="ctr-trend-heading">Daily recommendation CTR</h2>
+        <p class="monitoring-description">Recommendation clicks per impression by assigned model.</p>
+        <div id="ctr-trend"></div>
+      </section>
+      <div class="monitoring-trends">
+        <section class="monitoring-panel" aria-labelledby="depth-heading">
+          <h2 id="depth-heading">Session depth</h2>
+          <p class="monitoring-description">Experiment-wide article views per session.</p>
+          <div class="table-wrap" tabindex="0" role="region" aria-labelledby="depth-heading">
+            <table aria-labelledby="depth-heading">
+              <thead><tr><th scope="col">Model</th><th scope="col">Article views</th><th scope="col">Sessions</th><th scope="col">Articles / session</th></tr></thead>
+              <tbody id="depth-rows"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="monitoring-panel" aria-labelledby="returns-heading">
+          <h2 id="returns-heading">Return visits</h2>
+          <p class="monitoring-description">Experiment-wide return rate among assigned users with a full seven-day follow-up window.</p>
+          <div class="table-wrap" tabindex="0" role="region" aria-labelledby="returns-heading">
+            <table aria-labelledby="returns-heading">
+              <thead><tr><th scope="col">Model</th><th scope="col">Users who returned</th><th scope="col">Users with full follow-up</th><th scope="col">Seven-day return rate</th></tr></thead>
+              <tbody id="returns-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

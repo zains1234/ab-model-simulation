@@ -19,6 +19,8 @@ app.get('/', (req, res) => res.sendFile(path.join(ROOT, 'src', 'pages', 'index.h
 app.get('/configuration/:name', (req, res) => res.sendFile(path.join(ROOT, 'src', 'pages', 'configuration.html')));
 app.get('/simulation/:name', (req, res) => res.sendFile(path.join(ROOT, 'src', 'pages', 'simulation.html')));
 
+app.get('/monitoring', (req, res) => res.sendFile(path.join(ROOT, 'src', 'pages', 'monitoring.html')));
+
 app.use((req, res) => res.status(404).send('Page not found'));
 
 app.listen(PORT, () => {

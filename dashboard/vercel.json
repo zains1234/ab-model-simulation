@@ -2,6 +2,10 @@
 {
   "rewrites": [
     {
+      "source": "/monitoring",
+      "destination": "/monitoring.html"
+    },
+    {
       "source": "/configuration/:name",
       "destination": "/configuration.html"
     },
