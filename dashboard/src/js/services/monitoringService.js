@@ -16,8 +16,10 @@
 
   const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
   const lastSampleDate = Date.UTC(2026, 10, 26);
-  const observationCutoff = Date.UTC(2026, 10, 30);
   const millisecondsPerDay = 86400000;
+  const millisecondsPerHour = 3600000;
+  const mockHourWeights = [3, 2, 2, 2, 3, 4, 6, 8, 10, 11, 12, 13, 14, 14, 13, 12, 12, 14, 16, 17, 15, 12, 8, 5];
+  const totalHourWeight = mockHourWeights.reduce((total, weight) => total + weight, 0);
   const offsets = [22, -26, 5, 31, -13, 19, -8, 35, 17, -20, 12, -4, 29, -24];
   const sampleDays = offsets.map((offset, day) => {
     const date = new Date(lastSampleDate - (offsets.length - day - 1) * millisecondsPerDay).toISOString().slice(0, 10);
@@ -28,14 +30,9 @@
     const models = mockExperiment.models.map(({ name }, index) => {
       const assignedUsers = modelCounts[index];
       const repeatAssignments = Math.round(assignedUsers * (0.21 + day % 3 * 0.02));
-      const sessions = Math.round(assignedUsers * (1.28 + index * 0.09));
-      // Only cohorts with seven elapsed days at the observation cutoff can enter this rate.
-      const followUpUsers = Date.parse(date) + 7 * millisecondsPerDay <= observationCutoff ? assignedUsers : 0;
       return {
         name, assignedUsers, repeatAssignments,
-        sameModelUsers: repeatAssignments - (day === 9 ? index + 1 : 0),
-        sessions, articleViews: Math.round(sessions * (2.1 + index * 0.22 + day % 4 * 0.07)),
-        followUpUsers, returnedUsers: Math.round(followUpUsers * (0.24 + index * 0.03 + day % 4 * 0.008))
+        sameModelUsers: repeatAssignments - (day === 9 ? index + 1 : 0)
       };
     });
     const placements = mockExperiment.eventKeys.flatMap((eventKey, placement) => models.map(({ name, assignedUsers }, index) => {
@@ -52,6 +49,25 @@
     }
     return { date, eligibleUsers, unassignedUsers, models, placements };
   });
+
+  function mockHourlyCounts({ date, placements }) {
+    const midnight = Date.parse(`${date}T00:00:00+07:00`);
+    let cumulativeWeight = 0;
+    return mockHourWeights.map((weight, hour) => {
+      const previousWeight = cumulativeWeight;
+      cumulativeWeight += weight;
+      return {
+        bucketStart: new Date(midnight + hour * millisecondsPerHour).toISOString(),
+        placements: placements.map(({ eventKey, model, impressions, clicks }) => {
+          // Subtract cumulative totals so integer hourly counts reconcile exactly.
+          const before = Math.round(impressions * previousWeight / totalHourWeight);
+          const after = Math.round(impressions * cumulativeWeight / totalHourWeight);
+          const clicksThrough = (count) => impressions ? Math.round(clicks * count / impressions) : 0;
+          return { eventKey, model, impressions: after - before, clicks: clicksThrough(after) - clicksThrough(before) };
+        })
+      };
+    });
+  }
 
   /** @type {MonitoringProvider} */
   const mockProvider = {
@@ -76,8 +92,7 @@
         const engagement = placements.filter((row) => row.model === name);
         return {
           name, assignedUsers: sum(rows, "assignedUsers"), exposedUsers: sum(rows, "exposedUsers"), repeatAssignments: sum(rows, "repeatAssignments"),
-          sameModelUsers: sum(rows, "sameModelUsers"), sessions: sum(rows, "sessions"), articleViews: sum(rows, "articleViews"),
-          followUpUsers: sum(rows, "followUpUsers"), returnedUsers: sum(rows, "returnedUsers"),
+          sameModelUsers: sum(rows, "sameModelUsers"),
           impressions: sum(engagement, "impressions"), clicks: sum(engagement, "clicks"), engagedReads: sum(engagement, "engagedReads")
         };
       });
@@ -85,7 +100,7 @@
         period: { startDate: daily[0].date, endDate: daily.at(-1).date },
         eligibleUsers: sum(daily, "eligibleUsers"),
         unassignedUsers: sum(daily, "unassignedUsers"),
-        models, placements, daily
+        models, placements, daily, hourly: daily.flatMap(mockHourlyCounts)
       };
     }
   };
@@ -134,22 +149,21 @@
    * @property {number} exposedUsers Distinct assigned users exposed across experiment placements.
    * @property {number} repeatAssignments Users with at least two eligible assignments under this version.
    * @property {number} sameModelUsers Repeat-assignment users who always kept their initial model.
-   * @property {number} sessions
-   * @property {number} articleViews
-   * @property {number} followUpUsers Assigned users with seven full days of follow-up.
-   * @property {number} returnedUsers Follow-up users with a subsequent visit within seven days.
    * @property {number} impressions Across experiment placements.
    * @property {number} clicks Across experiment placements.
    * @property {number} engagedReads Across experiment placements.
    *
    * @typedef {{date: string, eligibleUsers: number, models: {name: string, assignedUsers: number}[], placements: PlacementCounts[]}} DailyCounts
+   * @typedef {{eventKey: string, model: string, impressions: number, clicks: number}} CtrCounts
+   * @typedef {{bucketStart: string, placements: CtrCounts[]}} HourlyCounts
    * @typedef {Object} MonitoringCounts
    * @property {MonitoringPeriod} period
    * @property {number} eligibleUsers Distinct eligible users for the entire period.
    * @property {number} unassignedUsers Distinct eligible users with no model for the period.
    * @property {ModelCounts[]} models One rollup for each configured model.
    * @property {PlacementCounts[]} placements One period rollup per experiment event key and model.
-   * @property {DailyCounts[]} daily Chronological points. Missing observations use zero denominators.
+   * @property {DailyCounts[]} daily Chronological points by Jakarta calendar date.
+   * @property {HourlyCounts[]} hourly Chronological ISO timestamp buckets covering the same reporting dates. Missing observations use zero denominators.
    *
    * @typedef {Object} MonitoringProvider
    * @property {string} label Human-readable report provenance.
@@ -167,10 +181,11 @@
    * @typedef {{date: string, models: ModelRate[]}} DailyRates
    * @typedef {{allocation: AllocationRow[], dailyShare: DailyRates[], exposure: ModelRate[], consistency: ModelRate[]}} MonitoringBucketing
    * @typedef {{eventKey: string, model: string, assignedUsers: number, exposedUsers: number, impressions: number, clicks: number, engagedReads: number, ctr: MonitoringRate, readsPerThousand: MonitoringRate}} MonitoringPlacement
-   * @typedef {{eventKey: string|null, daily: DailyRates[]}} CtrSeries
+   * @typedef {{bucketStart: string, models: ModelRate[]}} CtrPoint
+   * ISO timestamp at the start of the Jakarta day or hour. Rates carry clicks and impressions.
+   * @typedef {{eventKey: string|null, daily: CtrPoint[], hourly: CtrPoint[]}} CtrSeries
    * A null event key represents all experiment placements.
-   * @typedef {{placements: MonitoringPlacement[], ctrTrends: CtrSeries[], depth: ModelRate[], returns: ModelRate[]}} MonitoringEngagement
-   * Depth is article views per session. Returns uses seven-day follow-up users.
+   * @typedef {{placements: MonitoringPlacement[], ctrTrends: CtrSeries[]}} MonitoringEngagement
    * @typedef {{experiment: MonitoringExperiment, period: MonitoringPeriod, provenance: string, summary: MonitoringSummary, bucketing: MonitoringBucketing, engagement: MonitoringEngagement}} MonitoringReport
    */
 
@@ -223,8 +238,8 @@
     };
   }
 
-  function modelRates(rows, numerator, denominator, scale) {
-    return rows.map((row) => ({ model: row.name, rate: rate(row[numerator], row[denominator], scale) }));
+  function modelRates(rows, numerator, denominator) {
+    return rows.map((row) => ({ model: row.name, rate: rate(row[numerator], row[denominator]) }));
   }
 
   function getBucketing(experiment, counts) {
@@ -242,7 +257,21 @@
     };
   }
 
+  function ctrPoints(buckets, eventKey, models) {
+    return buckets.map(({ bucketStart, placements }) => ({
+      bucketStart,
+      models: models.map(({ name }) => {
+        const rows = placements.filter((row) => row.model === name && (eventKey === null || row.eventKey === eventKey));
+        return { model: name, rate: rate(sum(rows, "clicks"), sum(rows, "impressions")) };
+      })
+    }));
+  }
+
   function getEngagement(experiment, counts) {
+    const dailyBuckets = counts.daily.map(({ date, placements }) => ({
+      bucketStart: new Date(`${date}T00:00:00+07:00`).toISOString(),
+      placements
+    }));
     return {
       placements: counts.placements.map((row) => {
         const { assignedUsers } = counts.models.find(({ name }) => name === row.model);
@@ -253,16 +282,9 @@
       }),
       ctrTrends: [null, ...experiment.eventKeys].map((eventKey) => ({
         eventKey,
-        daily: counts.daily.map(({ date, placements }) => ({
-          date,
-          models: experiment.models.map(({ name }) => {
-            const rows = placements.filter((row) => row.model === name && (eventKey === null || row.eventKey === eventKey));
-            return { model: name, rate: rate(sum(rows, "clicks"), sum(rows, "impressions")) };
-          })
-        }))
-      })),
-      depth: modelRates(counts.models, "articleViews", "sessions", 1),
-      returns: modelRates(counts.models, "returnedUsers", "followUpUsers")
+        daily: ctrPoints(dailyBuckets, eventKey, experiment.models),
+        hourly: ctrPoints(counts.hourly, eventKey, experiment.models)
+      }))
     };
   }
 

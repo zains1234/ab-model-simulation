@@ -135,36 +135,24 @@
           </div>
         </section>
         <section class="monitoring-panel" aria-labelledby="ctr-trend-heading">
-          <h2 id="ctr-trend-heading">Daily recommendation CTR</h2>
-          <p class="monitoring-description">Recommendation clicks per impression by assigned model.</p>
+          <div class="monitoring-chart-heading">
+            <div>
+              <h2 id="ctr-trend-heading">Recommendation CTR</h2>
+              <p class="monitoring-description">Recommendation clicks per impression by assigned model. Times shown in WIB.</p>
+            </div>
+            <label class="input-container">Granularity
+              <select id="ctr-granularity">
+                <option value="daily">Daily</option>
+                <option value="hourly">Hourly</option>
+              </select>
+            </label>
+          </div>
           <div class="monitoring-chart-frame" hidden>
             <canvas id="ctr-trend-chart" aria-hidden="true"></canvas>
           </div>
-          <p id="ctr-trend-fallback" class="monitoring-description" hidden>Chart unavailable. View the daily values below.</p>
+          <p id="ctr-trend-fallback" class="monitoring-description" hidden>Chart unavailable. View the values below.</p>
           <div id="ctr-trend"></div>
         </section>
-        <div class="monitoring-trends">
-          <section class="monitoring-panel" aria-labelledby="depth-heading">
-            <h2 id="depth-heading">Session depth</h2>
-            <p class="monitoring-description">Experiment-wide article views per session.</p>
-            <div class="table-wrap" tabindex="0" role="region" aria-labelledby="depth-heading">
-              <table aria-labelledby="depth-heading">
-                <thead><tr><th scope="col">Model</th><th scope="col">Article views</th><th scope="col">Sessions</th><th scope="col">Articles / session</th></tr></thead>
-                <tbody id="depth-rows"></tbody>
-              </table>
-            </div>
-          </section>
-          <section class="monitoring-panel" aria-labelledby="returns-heading">
-            <h2 id="returns-heading">Return visits</h2>
-            <p class="monitoring-description">Experiment-wide return rate among assigned users with a full seven-day follow-up window.</p>
-            <div class="table-wrap" tabindex="0" role="region" aria-labelledby="returns-heading">
-              <table aria-labelledby="returns-heading">
-                <thead><tr><th scope="col">Model</th><th scope="col">Users who returned</th><th scope="col">Users with full follow-up</th><th scope="col">Seven-day return rate</th></tr></thead>
-                <tbody id="returns-rows"></tbody>
-              </table>
-            </div>
-          </section>
-        </div>
       </div>
     </div>
   </main>

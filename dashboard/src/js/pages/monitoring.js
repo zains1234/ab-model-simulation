@@ -5,9 +5,11 @@
   const counts = new Intl.NumberFormat("en-US");
   const dates = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const element = (id) => document.getElementById(id);
-  const formatDate = (iso) => dates.format(new Date(iso));
+  const ctrDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Jakarta" });
+  const ctrHour = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Jakarta"
+  });
   const percent = (value) => value === null ? "—" : value.toFixed(2) + "%";
-  const decimal = (value) => value?.toFixed(2) ?? "—";
   const signed = (value, unit) => value === null ? "—" : `${value >= 0.005 ? "+" : ""}${(Math.abs(value) < 0.005 ? 0 : value).toFixed(2)}${unit}`;
   const escape = (value) => String(value).replace(/[&<>"']/g, (char) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -63,15 +65,15 @@
     }
   }
 
-  function renderTrend(id, days, variants, series, showTargets = false) {
-    const labels = days.map(({ date }) => formatDate(date));
+  function renderTrend(id, labels, variants, series, { showTargets = false, hourly = false } = {}) {
     const datasets = variants.map((model, index) => ({
       label: model.name,
       data: series[index],
       borderColor: model.color,
       backgroundColor: model.color,
       borderWidth: 2,
-      pointRadius: 2,
+      pointRadius: hourly ? 0 : 2,
+      pointHitRadius: hourly ? 4 : 1,
       pointHoverRadius: 4,
       spanGaps: false,
       order: 0
@@ -117,8 +119,8 @@
 
     const table = element(id);
     const wasOpen = table.querySelector("details")?.open;
-    table.innerHTML = `<details class="monitoring-chart-data"${wasOpen ? " open" : ""}><summary>View daily values</summary>
-        <table><thead><tr><th scope="col">Date</th>${variants.map((model) => `<th scope="col">${escape(model.name)}</th>`).join("")}</tr></thead>
+    table.innerHTML = `<details class="monitoring-chart-data"${wasOpen ? " open" : ""}><summary>View ${hourly ? "hourly" : "daily"} values</summary>
+        <table><thead><tr><th scope="col">${hourly ? "Date and time (WIB)" : "Date"}</th>${variants.map((model) => `<th scope="col">${escape(model.name)}</th>`).join("")}</tr></thead>
         <tbody>${labels.map((label, index) => `<tr><th scope="row">${label}</th>${series.map((values) =>
           `<td>${percent(values[index])}</td>`).join("")}</tr>`).join("")}</tbody></table>
       </details>`;
@@ -159,10 +161,10 @@
     }).join("");
   }
 
-  function renderModelRates(id, rows, label, format = percent) {
+  function renderModelRates(id, rows, label) {
     element(id).innerHTML = rows.map(({ model, rate }) =>
       `<tr><th scope="row">${modelLabel(label(model))}</th><td>${counts.format(rate.numerator)}</td>
-        <td>${counts.format(rate.denominator)}</td><td>${format(rate.value)}</td></tr>`).join("");
+        <td>${counts.format(rate.denominator)}</td><td>${percent(rate.value)}</td></tr>`).join("");
   }
 
   function trendSeries(days, variants) {
@@ -170,7 +172,7 @@
       day.models.find(({ model }) => model === name)?.rate.value ?? null));
   }
 
-  function renderPlacements(engagement, variants, label) {
+  function renderPlacements(engagement, label) {
     const selected = element("monitoring-placement").value || null;
     const rows = engagement.placements.filter(({ eventKey }) => selected === null || eventKey === selected);
     element("comparison-rows").innerHTML = rows.map((row) =>
@@ -179,8 +181,16 @@
         <td>${counts.format(row.impressions)}</td><td>${counts.format(row.clicks)}</td>
         <td>${percent(row.ctr.value)}</td><td>${counts.format(row.engagedReads)}</td>
         <td>${row.readsPerThousand.value?.toFixed(1) ?? "—"}</td></tr>`).join("");
-    const { daily } = engagement.ctrTrends.find(({ eventKey }) => eventKey === selected);
-    renderTrend("ctr-trend", daily, variants, trendSeries(daily, variants));
+  }
+
+  function renderCtrTrend(engagement, variants) {
+    const selected = element("monitoring-placement").value || null;
+    const granularity = element("ctr-granularity").value;
+    const hourly = granularity === "hourly";
+    const points = engagement.ctrTrends.find(({ eventKey }) => eventKey === selected)[granularity];
+    const formatter = hourly ? ctrHour : ctrDate;
+    const labels = points.map(({ bucketStart }) => formatter.format(new Date(bucketStart)));
+    renderTrend("ctr-trend", labels, variants, trendSeries(points, variants), { hourly });
   }
 
   function renderReport(report, variants, label) {
@@ -191,12 +201,13 @@
     element("monitoring-period").textContent = periodDate.formatRange(new Date(period.startDate), new Date(period.endDate));
     renderSummary(summary, experiment.baseline, label);
     renderAllocation(bucketing.allocation, label);
-    renderTrend("allocation-trend", bucketing.dailyShare, variants, trendSeries(bucketing.dailyShare, variants), true);
+    const allocationPoints = bucketing.dailyShare;
+    const labels = allocationPoints.map(({ date }) => dates.format(new Date(date)));
+    renderTrend("allocation-trend", labels, variants, trendSeries(allocationPoints, variants), { showTargets: true });
     renderModelRates("exposure-rows", bucketing.exposure, label);
     renderModelRates("consistency-rows", bucketing.consistency, label);
-    renderModelRates("depth-rows", engagement.depth, label, decimal);
-    renderModelRates("returns-rows", engagement.returns, label);
-    renderPlacements(engagement, variants, label);
+    renderPlacements(engagement, label);
+    renderCtrTrend(engagement, variants);
   }
 
   function setState(state, message = "") {
@@ -286,13 +297,20 @@
       element("monitoring-range").addEventListener("change", refresh);
       element("monitoring-placement").addEventListener("change", () => {
         if (!currentReport) return;
-        renderPlacements(currentReport.engagement, currentReport.variants, currentReport.label);
-        if (!element("engagement-panel").hidden) mountVisibleTrend();
+        renderPlacements(currentReport.engagement, currentReport.label);
+        refreshCtrTrend();
       });
+      element("ctr-granularity").addEventListener("change", refreshCtrTrend);
       await refresh();
     } catch {
       setState("error", "Unable to load monitoring experiments.");
     }
+  }
+
+  function refreshCtrTrend() {
+    if (!currentReport) return;
+    renderCtrTrend(currentReport.engagement, currentReport.variants);
+    if (!element("engagement-panel").hidden) mountVisibleTrend();
   }
 
   window.AppComponentsReady.then(() => element("monitoring_nav_link")?.setAttribute("aria-current", "page"));
