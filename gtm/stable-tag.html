@@ -1,22 +1,33 @@
 <script src="https://cdn.detik.net.id/analytic-model/sdk/analytic-model-sdk.js"></script>
 <script>
-AnalyticModelSDK.init({
-
-  // User ID used for deterministic model assignment.
-  userId: '{{Client ID}}',
-
-  // Optional: specify one experiment only.
-  // If omitted, all matching active experiments are evaluated.
-  // experimentName: 'News Recommendation Model Test',
-
-  // Runtime context used for experiment targeting.
-  context: {
-    portal: 'detikcom',
-    feature: 'recommendation'
-  },
-
-  // Published experiment configuration.
-  configUrl: 'https://cdn.detik.net.id/analytic-model/config/production/index.json'
-
-});
+(function () {
+  // userId = 3 segmen pertama cookie __dtma (= kolom unique_visitor di BQ).
+  //
+  // Kenapa di-wait, bukan dibaca sekali: cookie __dtma ditulis oleh BigDataSDK saat script-nya
+  // selesai dieksekusi (~3 dtk di halaman detik), sedangkan tag ini jalan sejak init. Variable GTM
+  // disubstitusi sekali di awal, jadi dibaca di sini supaya nilainya sudah ada.
+  // Batas tunggu 40 x 100ms = 4 dtk; kalau lewat, init tetap dijalankan dengan userId kosong
+  // (SDK akan pakai key static saja, bukan gagal senyap ke satu arm).
+  var TRIES = 0, MAX_TRIES = 40, INTERVAL = 100;
+  (function waitForVisitorId() {
+    var sdk = window.AnalyticModelSDK;
+    var m = document.cookie.match(/(^| )__dtma=([^;]+)/);
+    var uid = m ? m[2].split('.').slice(0, 3).join('.') : '';
+    if (uid === 'undefined' || uid === 'null') { uid = ''; }
+    if (sdk && (uid || TRIES++ >= MAX_TRIES)) {
+      sdk.init({
+        userId: uid,
+        context: {
+          project: "detikcom",
+          environment: "production",
+          platform: "wp/detail/search",
+          feature: "recommendation"
+        },
+        configUrl: 'https://cdn.detik.net.id/analytic-model/config/production/index.json'
+      });
+      return;
+    }
+    setTimeout(waitForVisitorId, INTERVAL);
+  })();
+})();
 </script>
