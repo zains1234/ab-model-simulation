@@ -101,7 +101,7 @@
   }
 
   // Validates either a static event or an experiment event.
-  function validateEvent(c, ms) {
+  function validateEvent(c, ms, eventKey) {
     if (!c || typeof c !== "object") {
       throw Error("Invalid event");
     }
@@ -125,6 +125,17 @@
       c.models &&
       typeof c.models === "object"
     ) {
+      if (Object.prototype.hasOwnProperty.call(c, "unassigned")) {
+        var pair = c.unassigned;
+        if (
+          !pair || typeof pair !== "object" || Array.isArray(pair) ||
+          typeof pair.url !== "string" || !pair.url.trim() ||
+          typeof pair.tracking_rec !== "string" || !pair.tracking_rec.trim()
+        ) {
+          throw Error(eventKey + ": Unassigned URL and tracking_rec must be nonempty strings");
+        }
+      }
+
       ms.forEach(function (m) {
         var r = c.models[m.name];
 
@@ -198,8 +209,8 @@
 
   // Builds window.experimentAssignments from the selected experiment.
   // Static events are always included when an experiment matches.
-  // Experiment events are included only when a model was assigned.
-  function build(exp, chosen) {
+  // Experiment events use the assigned model or the configured unassigned route.
+  function build(exp, chosen, unassignedEventKeys) {
     var out = {};
 
     if (exp) {
@@ -215,13 +226,19 @@
           return;
         }
 
-        // Experiment event: use the selected model.
+        // Experiment event: use the selected model or the unassigned route.
         if (c && c.type === "experiment") {
           var m = chosen[k];
 
-          // No assigned model means this event is excluded
-          // for this user.
           if (!m) {
+            if (c.unassigned) {
+              out[k] = {
+                url: c.unassigned.url.trim(),
+                tracking_rec: c.unassigned.tracking_rec.trim(),
+                experiment_name: exp.name,
+              };
+              unassignedEventKeys[k] = true;
+            }
             return;
           }
 
@@ -268,7 +285,7 @@
 
   // Builds the assignment information exposed to impression tracking.
   // Each event key points to the experiment that owns it.
-  function buildExperimentAssignments(assignments) {
+  function buildExperimentAssignments(assignments, unassignedEvents) {
     var out = {};
 
     Object.keys(assignments).forEach(function (experimentId) {
@@ -282,6 +299,9 @@
           experimentVersion: item.experimentVersion,
           assignedModel: item.assignedModel,
         };
+        if (unassignedEvents[experimentId][k]) {
+          out[k].variantId = "__unassigned";
+        }
       });
     });
 
@@ -294,7 +314,7 @@
   // Local cache helpers.
   // Cache keys are scoped to the user, context, and config URL.
   // The cache is a fast initial value only; index.json remains authoritative.
-  var CACHE_PREFIX = "analyticModelSDK:cache:v1:";
+  var CACHE_PREFIX = "analyticModelSDK:cache:v2:";
 
   function cacheKeyFor(o) {
     var source = JSON.stringify({
@@ -508,7 +528,7 @@
           validateModels(e.models);
 
           Object.keys(e.events || {}).forEach(function (k) {
-            validateEvent(e.events[k], e.models);
+            validateEvent(e.events[k], e.models, k);
           });
 
           // Validate target again using the actual experiment JSON.
@@ -575,6 +595,7 @@
 
         // Stores assignment information for every matching experiment.
         var assignments = {};
+        var unassignedEvents = Object.create(null);
 
         // Process every matching experiment independently.
         // Each experiment gets its own deterministic assignment using
@@ -609,7 +630,9 @@
           });
 
           // Build this experiment's event configuration.
-          var experimentConfig = build(e, chosen);
+          var unassignedEventKeys = Object.create(null);
+          var experimentConfig = build(e, chosen, unassignedEventKeys);
+          unassignedEvents[e.id] = unassignedEventKeys;
 
           // Merge this experiment into the final event object.
           Object.keys(experimentConfig).forEach(function (k) {
@@ -670,7 +693,7 @@
         // Impression tracking can use:
         // window.dsrecExperiments["newsfeed"]
         w.dsrecExperiments =
-          buildExperimentAssignments(assignments);
+          buildExperimentAssignments(assignments, unassignedEvents);
 
         // Keep the complete assignment information in SDK state.
         S.state.assignments = assignments;
