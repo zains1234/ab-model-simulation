@@ -65,7 +65,7 @@
           <p class="monitoring-description" id="overview-caption"></p>
           <div class="table-wrap" tabindex="0" role="region" aria-labelledby="overview-heading">
             <table aria-labelledby="overview-heading">
-              <thead><tr><th scope="col">Model</th><th scope="col">Assigned users</th><th scope="col">Observed share</th><th scope="col">CTR (clicks / impressions)</th><th scope="col">CTR lift</th><th scope="col">Engaged reads / 1,000 assigned</th><th scope="col">Read-rate lift</th></tr></thead>
+              <thead><tr><th scope="col">Model</th><th scope="col">Exposed users</th><th scope="col">Observed share</th><th scope="col">CTR (clicks / impressions)</th><th scope="col">CTR lift</th><th scope="col">Engaged reads / 1,000 exposed users</th><th scope="col">Read-rate lift</th></tr></thead>
               <tbody id="overview-rows"></tbody>
             </table>
           </div>
@@ -96,10 +96,10 @@
         </section>
         <section class="monitoring-panel" aria-labelledby="exposure-heading">
           <h2 id="exposure-heading">Recommendation exposure</h2>
-          <p class="monitoring-description">Distinct assigned users who saw at least one experiment placement.</p>
+          <p class="monitoring-description">Expected users are distinct eligible users in the selected date range multiplied by each model’s configured weight. The percentage shows distinct exposed users as a share of that estimate.</p>
           <div class="table-wrap" tabindex="0" role="region" aria-labelledby="exposure-heading">
             <table aria-labelledby="exposure-heading">
-              <thead><tr><th scope="col">Model</th><th scope="col">Exposed users</th><th scope="col">Assigned users</th><th scope="col">Exposure rate</th></tr></thead>
+              <thead><tr><th scope="col">Model</th><th scope="col">Total expected users</th><th scope="col">Total exposed users</th><th scope="col">Percentage exposed users</th></tr></thead>
               <tbody id="exposure-rows"></tbody>
             </table>
           </div>
@@ -126,10 +126,10 @@
         </div>
         <section class="monitoring-panel" aria-labelledby="comparison-heading">
           <h2 id="comparison-heading">Model comparison by placement</h2>
-          <p class="monitoring-description">Read rates use all users assigned to the model during the selected period.</p>
+          <p class="monitoring-description">Read rates use distinct exposed users for each model and placement.</p>
           <div class="table-wrap" tabindex="0" role="region" aria-labelledby="comparison-heading">
             <table aria-labelledby="comparison-heading">
-              <thead><tr><th scope="col">Placement</th><th scope="col">Model</th><th scope="col">Assigned users</th><th scope="col">Exposed users</th><th scope="col">Impressions</th><th scope="col">Clicks</th><th scope="col">CTR</th><th scope="col">Engaged reads</th><th scope="col">Reads / 1,000 assigned</th></tr></thead>
+              <thead><tr><th scope="col">Placement</th><th scope="col">Model</th><th scope="col">Exposed users</th><th scope="col">Impressions</th><th scope="col">Clicks</th><th scope="col">CTR</th><th scope="col">Engaged reads</th><th scope="col">Reads / 1,000 exposed users</th></tr></thead>
               <tbody id="comparison-rows"></tbody>
             </table>
           </div>

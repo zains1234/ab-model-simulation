@@ -7,10 +7,11 @@
 # Project Roadmap & Phases
 1. **Phase 1 (Completed):** Dashboard UI inside `./dashboard/` to generate the Tag Manager config and download the config file manually to push to the CDN.
 2. **Phase 2 (Current Priority - Monitoring Dashboard with Dummy Data):**
-   - Build a monitoring dashboard inside `./dashboard/` to visualize and compare how each assigned model impacts user metrics.
-   - **Architecture Requirement (Crucial):** Decouple the UI from the data source using a clean service/adapter layer (e.g., a dedicated data service or API abstraction with typed schemas) populated with realistic dummy data. This ensures switching from dummy data to real analytics/API data in the future requires minimal changes and zero UI refactoring.
+  - Build a monitoring dashboard inside `./dashboard/` to visualize and compare how each assigned model impacts user metrics.
+  - **Architecture Requirement (Crucial):** Decouple the UI from the data source using a clean service/adapter layer (e.g., a dedicated data service or API abstraction with typed schemas) populated with realistic dummy data. This ensures switching from dummy data to real analytics/API data in the future requires minimal changes and zero UI refactoring.
+  - Use `dashboard/query.md` for dashboard query specifications and SQL queries mapped to the service/adapter layer.
 3. **Phase 3 (Future Step - Instant CDN Deployment):**
-   - Automate CDN deployment so that saving or setting a config to an **active state** pushes it to the CDN instantly.
+  - Automate CDN deployment so that saving or setting a config to an **active state** pushes it to the CDN instantly.
 
 # Coding & Writing Style
 - Keep all explanations clear, concise, and direct.

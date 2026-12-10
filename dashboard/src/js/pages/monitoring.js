@@ -153,7 +153,7 @@
     element("overview-rows").innerHTML = summary.models.map((row) => {
       const isBaseline = row.model === baseline?.model;
       return `<tr><th scope="row">${modelLabel(label(row.model))}${isBaseline ? ` <span class="muted">(${escape(baseline.label)})</span>` : ""}</th>
-        <td>${counts.format(row.assignedUsers)}</td><td>${percent(row.observedShare.value)}</td>
+        <td>${counts.format(row.exposedUsers)}</td><td>${percent(row.observedShare.value)}</td>
         <td>${percent(row.ctr.value)} (${counts.format(row.ctr.numerator)} / ${counts.format(row.ctr.denominator)})</td>
         <td>${isBaseline ? "Baseline" : signed(row.ctrLift, "%")}</td>
         <td>${row.readsPerThousand.value?.toFixed(1) ?? "—"} (${counts.format(row.readsPerThousand.numerator)} / ${counts.format(row.readsPerThousand.denominator)})</td>
@@ -177,7 +177,7 @@
     const rows = engagement.placements.filter(({ eventKey }) => selected === null || eventKey === selected);
     element("comparison-rows").innerHTML = rows.map((row) =>
       `<tr><th scope="row">${escape(row.eventKey)}</th><td>${modelLabel(label(row.model))}</td>
-        <td>${counts.format(row.assignedUsers)}</td><td>${counts.format(row.exposedUsers)}</td>
+        <td>${counts.format(row.exposedUsers)}</td>
         <td>${counts.format(row.impressions)}</td><td>${counts.format(row.clicks)}</td>
         <td>${percent(row.ctr.value)}</td><td>${counts.format(row.engagedReads)}</td>
         <td>${row.readsPerThousand.value?.toFixed(1) ?? "—"}</td></tr>`).join("");
@@ -204,7 +204,9 @@
     const allocationPoints = bucketing.dailyShare;
     const labels = allocationPoints.map(({ date }) => dates.format(new Date(date)));
     renderTrend("allocation-trend", labels, variants, trendSeries(allocationPoints, variants), { showTargets: true });
-    renderModelRates("exposure-rows", bucketing.exposure, label);
+    element("exposure-rows").innerHTML = bucketing.exposure.map(({ model, expectedUsers, exposedUsers, percentageExposed }) =>
+      `<tr><th scope="row">${modelLabel(label(model))}</th><td>${counts.format(expectedUsers)}</td>
+        <td>${counts.format(exposedUsers)}</td><td>${percent(percentageExposed)}</td></tr>`).join("");
     renderModelRates("consistency-rows", bucketing.consistency, label);
     renderPlacements(engagement, label);
     renderCtrTrend(engagement, variants);
