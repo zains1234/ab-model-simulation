@@ -54,7 +54,9 @@
                 tracking_rec: model_item.tracking_rec || model_item.name,
               };
             });
-            exp_item.events[rec_key] = { type: "experiment", models: map };
+            const event_config = { type: "experiment", models: map };
+            if ("unassigned" in rec_item) event_config.unassigned = rec_item.unassigned;
+            exp_item.events[rec_key] = event_config;
           } else if (rec_item && rec_item.type === "static") {
             exp_item.events[rec_key] = {
               type: "static",
@@ -223,7 +225,21 @@
           }),
         );
       }
-      function currentEvents() {
+      const UNASSIGNED_VARIANT_ID = "__unassigned";
+      const DEFAULT_UNASSIGNED_TRACKING_REC = "model";
+
+      function allocationTotal(models) {
+        return models.reduce((total, model) => total + model.percentage, 0);
+      }
+
+      function hasUnassignedBuckets(models, total = allocationTotal(models)) {
+        // The SDK selects a model when the integer bucket is below the cumulative total.
+        return models.length >= 2 && total > 0 && total <= 99 &&
+          models.every((model) => Number.isFinite(model.percentage) && model.percentage > 0);
+      }
+
+      function currentEvents(includeHiddenUnassigned = false) {
+        const includeUnassigned = includeHiddenUnassigned || hasUnassignedBuckets(currentModels());
         const rec_data = {};
 
         document
@@ -289,6 +305,18 @@
               type: "experiment",
               models
             };
+
+            if (includeUnassigned) {
+              const url = rec_item.querySelector(".rec-unassigned-url")?.value.trim() || "";
+              const trackingInput = rec_item.querySelector(".rec-unassigned-tracking");
+              const tracking_rec = trackingInput?.value.trim() || "";
+              // An untouched prefill alone does not opt the event into fallback routing.
+              const hasDefaultTracking = trackingInput?.dataset?.prefilled !== undefined &&
+                tracking_rec === DEFAULT_UNASSIGNED_TRACKING_REC;
+              if (url || (tracking_rec && !hasDefaultTracking)) {
+                rec_data[rec_name].unassigned = { url, tracking_rec };
+              }
+            }
           });
 
         return rec_data;
@@ -298,7 +326,7 @@
         models_box.innerHTML = "";
         models.forEach((model_item) => models_box.appendChild(renderModelRow(model_item)));
         updateModelTotalPercentage();
-        syncEvents(recs || currentEvents());
+        syncEvents(recs || currentEvents(true));
       }
       function addModel(name, percentage, rerender = true) {
         const models = currentModels();
@@ -309,7 +337,7 @@
           } while (models.some((model_item) => model_item.name === name));
         }
         models.push({ name, percentage: Number(percentage || 0) });
-        const recs = currentEvents();
+        const recs = currentEvents(true);
         renderExpModels(models, recs);
         if (rerender) updateModelTotalPercentage();
       }
@@ -325,7 +353,7 @@
         }
 
         const recs =
-          currentEvents();
+          currentEvents(true);
 
         Object.values(recs).forEach((rec_item) => {
 
@@ -347,6 +375,12 @@
           return;
         }
 
+        if (newName === UNASSIGNED_VARIANT_ID) {
+          alert('The variant name "__unassigned" is reserved.');
+          renderExpModels(models, currentEvents(true));
+          return;
+        }
+
         if (
           models.some(
             (model_item) =>
@@ -358,14 +392,14 @@
 
           renderExpModels(
             models,
-            currentEvents()
+            currentEvents(true)
           );
 
           return;
         }
 
         const recs =
-          currentEvents();
+          currentEvents(true);
 
         Object.values(recs).forEach((rec_item) => {
 
@@ -431,10 +465,12 @@
         return model_el;
       }
       function updateModelTotalPercentage() {
-        const total = currentModels().reduce(
-          (result, model_item) => result + Number(model_item.percentage || 0),
-          0,
-        );
+        const models = currentModels();
+        const total = allocationTotal(models);
+        const showUnassigned = hasUnassignedBuckets(models, total);
+        document.querySelectorAll(".rec-unassigned-card").forEach((card) => {
+          card.hidden = !showUnassigned;
+        });
         const remaining = Math.max(0, 100 - total);
         const valid_total = total > 0 && total <= 100 + 1e-9;
 
@@ -458,7 +494,7 @@
 
       function toggleVariantJson() {
         if (variantJsonEditing) { cancelVariantJson(); return; }
-        document.getElementById("variant_json_text").value = JSON.stringify(currentEvents(), null, 2);
+        document.getElementById("variant_json_text").value = JSON.stringify(currentEvents(true), null, 2);
         document.getElementById("variant_json_error").textContent = "";
         document.getElementById("variant_json_editor").classList.remove("hidden");
         document.getElementById("recomendation_list_section").classList.add("hidden");
@@ -476,6 +512,25 @@
         variantJsonEditing = false;
       }
 
+      function normalizeUnassigned(eventKey, eventConfig) {
+        const pair = eventConfig.unassigned;
+        if (!pair || typeof pair !== "object" || Array.isArray(pair) ||
+            typeof pair.url !== "string" || typeof pair.tracking_rec !== "string") {
+          throw new Error(eventKey + ": Unassigned URL and Tracking Rec must be strings.");
+        }
+
+        const url = pair.url.trim();
+        const tracking_rec = pair.tracking_rec.trim();
+        if (!url && !tracking_rec) return;
+        if (!url || !tracking_rec) {
+          throw new Error(eventKey + ": Unassigned URL and Tracking Rec are both required.");
+        }
+        if (Object.values(eventConfig.models || {}).some((model) => model.tracking_rec?.trim() === tracking_rec)) {
+          throw new Error(eventKey + ": Unassigned Tracking Rec must differ from the variant tracking codes.");
+        }
+        return { url, tracking_rec };
+      }
+
       function validateVariantJson(data) {
         if (!data || typeof data !== "object" || Array.isArray(data))
           throw new Error("The JSON root must be an object of event configurations.");
@@ -485,7 +540,10 @@
             throw new Error('Event "' + eventKey + '" must contain an object.');
           if (!["experiment", "static"].includes(eventConfig.type))
             throw new Error('Event "' + eventKey + '" type must be "experiment" or "static".');
-          if (eventConfig.type === "static") return;
+          if (eventConfig.type === "static") {
+            delete eventConfig.unassigned;
+            return;
+          }
           if (!eventConfig.models || typeof eventConfig.models !== "object" || Array.isArray(eventConfig.models))
             throw new Error('Experiment event "' + eventKey + '" must contain a models object.');
           Object.entries(eventConfig.models).forEach(([modelName, modelConfig]) => {
@@ -497,6 +555,11 @@
                 throw new Error('Variant "' + modelName + '" field "' + field + '" must be a string.');
             });
           });
+          if ("unassigned" in eventConfig) {
+            const pair = normalizeUnassigned(eventKey, eventConfig);
+            if (pair) eventConfig.unassigned = pair;
+            else delete eventConfig.unassigned;
+          }
         });
         return data;
       }
@@ -612,7 +675,7 @@
           renderEventFields(
             event_section,
             this.value,
-            models,
+            currentModels(),
             current_value
           );
 
@@ -719,6 +782,33 @@
 
           list.appendChild(row);
         });
+
+        const hasUnassigned = Boolean(value?.unassigned);
+        const unassigned = value?.unassigned || { tracking_rec: DEFAULT_UNASSIGNED_TRACKING_REC };
+        const card = document.createElement("div");
+        card.className = "variant-config-card rec-unassigned-card";
+        card.hidden = !hasUnassignedBuckets(models);
+        card.innerHTML = `
+          <div class="variant-config-head">
+            <div class="variant-name">Unassigned</div>
+          </div>
+          <div class="variant-fields-grid">
+            <label class="input-container">URL
+              <input class="rec-unassigned-url" placeholder="https://..."
+                value="${escapeHtml(unassigned.url || "")}">
+            </label>
+            <label class="input-container">Tracking Rec
+              <input class="rec-unassigned-tracking" placeholder="tracking_rec"
+                value="${escapeHtml(unassigned.tracking_rec || "")}" ${hasUnassigned ? "" : "data-prefilled"}>
+            </label>
+          </div>
+        `;
+        card.addEventListener("input", (event) => {
+          if (event.target.matches(".rec-unassigned-tracking")) {
+            delete event.target.dataset.prefilled;
+          }
+        });
+        list.appendChild(card);
       }
       function collectExpData() {
         const target_data = {};
@@ -883,6 +973,10 @@
             (model_item) => model_item.name
           );
 
+        if (names.includes(UNASSIGNED_VARIANT_ID)) {
+          error_list.push('The variant name "__unassigned" is reserved.');
+        }
+
         if (names.some((name) => !name)) {
           error_list.push(
             "Model names are required"
@@ -1018,6 +1112,14 @@
           // ========================================
 
           if (value.type === "experiment") {
+
+            if ("unassigned" in value) {
+              try {
+                normalizeUnassigned(key, value);
+              } catch (error) {
+                error_list.push(error.message);
+              }
+            }
 
             if (!value.models) {
 

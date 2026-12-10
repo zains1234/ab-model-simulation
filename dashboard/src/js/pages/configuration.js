@@ -25,7 +25,9 @@
           newEvent.models[modelName] = Object.assign({}, oldEventModels[modelName] || {}, newEvent.models[modelName]);
         });
       }
-      collected.events[key] = Object.assign({}, oldEvent, newEvent);
+      var mergedEvent = Object.assign({}, oldEvent, newEvent);
+      if (newEvent.type !== "experiment" || !newEvent.unassigned) delete mergedEvent.unassigned;
+      collected.events[key] = mergedEvent;
     });
     return Object.assign({}, base, collected);
   }
