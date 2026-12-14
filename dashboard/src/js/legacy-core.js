@@ -88,7 +88,6 @@
       }
       function render() {
         const search_exp = document.getElementById("search_exp").value.toLowerCase();
-        const projectFilter = document.getElementById("project_filter").value;
         const archiveFilter = document.getElementById("archive_filter").value;
         ["all","active","paused","draft","completed"].forEach(status => {
           const count = status === "all" ? experiments.filter(x=>x.status!=="archived").length : experiments.filter(x=>x.status===status).length;
@@ -791,6 +790,7 @@
         card.innerHTML = `
           <div class="variant-config-head">
             <div class="variant-name">Unassigned</div>
+            <div class="model-meta">Fill in both URL and Tracking Rec to include this fallback.</div>
           </div>
           <div class="variant-fields-grid">
             <label class="input-container">URL
@@ -1294,44 +1294,6 @@
       }
       function preventWhitespace(input) {
         input.value = input.value.replace(/\s/g, '');
-      }
-      function download(n, o) {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(
-          new Blob([JSON.stringify(o, null, 2)], { type: "application/json" }),
-        );
-        a.download = n;
-        a.click();
-      }
-      function exportManifest() {
-        download("index.json", {
-          schema_version: 3,
-          config_version: Date.now(),
-          generated_at: new Date().toISOString(),
-
-          experiments: experiments
-            .filter((exp_item) => exp_item.status === "active")
-            .map((exp_item) => ({
-              id: exp_item.id,
-              name: exp_item.name,
-              version: exp_item.version,
-              status: exp_item.status,
-
-              // Target metadata is included in the manifest
-              // so the SDK can filter experiments before
-              // downloading the full experiment JSON.
-              target: exp_item.target || {},
-              event_keys: Object.keys(
-                exp_item.events || {}
-              ),
-              config_url:
-                "./experiments/" +
-                exp_item.id +
-                "/v" +
-                exp_item.version +
-                ".json",
-            })),
-        });
       }
       async function toFolderName(input) {
         const data = new TextEncoder().encode(String(input));

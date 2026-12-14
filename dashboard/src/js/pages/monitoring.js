@@ -28,9 +28,9 @@
     element("allocation-bars").innerHTML = [["Configured", "configuredWeight"], ["Observed", "observedShare"]]
       .map(([name, key]) => `<div class="monitoring-allocation-row">
         <span>${name}</span><div class="monitoring-allocation-track">${rows.map((row) =>
-          `<span style="width:${key === "configuredWeight" ? row[key] : row[key].value ?? 0}%;background:${row.model === null ? "#d1d5db" : label(row.model).color}"></span>`).join("")}</div></div>`).join("");
+          `<span style="width:${key === "configuredWeight" ? row[key] : row[key].value ?? 0}%;background:${label(row.model).color}"></span>`).join("")}</div></div>`).join("");
     element("allocation-rows").innerHTML = rows.map((row) => {
-      const model = row.model === null ? { name: "Unassigned", color: "#d1d5db" } : label(row.model);
+      const model = label(row.model);
       return `<tr><th scope="row">${modelLabel(model)}</th><td>${percent(row.configuredWeight)}</td>
         <td>${counts.format(row.expectedUsers)}</td><td>${percent(row.observedShare.value)}</td>
         <td>${counts.format(row.observedShare.numerator)}</td><td>${signed(row.gap, " pp")}</td></tr>`;
@@ -127,44 +127,31 @@
   }
 
   function renderSummary(summary, baseline, label) {
-    element("eligible-users").textContent = counts.format(summary.eligibleUsers);
-    element("unassigned-users").textContent = counts.format(summary.unassigned.numerator);
-    element("unassigned-share").textContent = `${percent(summary.unassigned.value)} of eligible users`;
+    element("exposed-users").textContent = counts.format(summary.exposedUsers);
+    element("total-impressions").textContent = counts.format(summary.ctr.denominator);
+    element("total-clicks").textContent = counts.format(summary.ctr.numerator);
     element("recommendation-ctr").textContent = percent(summary.ctr.value);
-    element("recommendation-volume").textContent = `${counts.format(summary.ctr.numerator)} clicks / ${counts.format(summary.ctr.denominator)} impressions`;
-    element("engaged-reads").textContent = counts.format(summary.engagedReads);
 
     const gap = summary.largestGap;
-    element("summary-health").textContent = [
-      gap ? `Largest model gap: ${gap.model} (${signed(gap.gap, " pp")}).` : "",
-      `${counts.format(summary.unassigned.numerator)} observed unassigned users.`
-    ].filter(Boolean).join(" ");
-    const leader = (leaders, metric, liftKey) => {
-      if (!leaders.length) return `${metric} unavailable.`;
-      if (leaders.length > 1) return `${metric} tied.`;
-      const name = leaders[0];
-      const lift = summary.models.find((row) => row.model === name)[liftKey];
-      return `${metric}: ${name}${lift > 0 ? ` (${signed(lift, "%")} vs. ${baseline.model})` : ""}.`;
-    };
-    element("summary-lift").textContent = `${leader(summary.ctrLeaders, "Highest CTR", "ctrLift")} ${leader(summary.readLeaders, "Highest read rate", "readLift")}`;
+    element("summary-health").textContent = gap
+      ? `Largest exposure gap: ${gap.model} (${signed(gap.gap, " pp")}).`
+      : "Exposure share unavailable.";
+    const leaders = summary.ctrLeaders;
+    const leader = summary.models.find((row) => row.model === leaders[0]);
+    const lift = leader?.ctrLift;
+    element("summary-lift").textContent = !leader ? "CTR unavailable."
+      : leaders.length > 1 ? `Highest CTR tied: ${leaders.join(", ")}.`
+      : `Highest CTR: ${leader.model}${lift > 0 ? ` (${signed(lift, "%")} vs. ${baseline.model})` : ""}.`;
     element("overview-caption").textContent = baseline
       ? `All experiment placements. Lift is relative to ${baseline.model} (${baseline.label}).`
       : "All experiment placements.";
     element("overview-rows").innerHTML = summary.models.map((row) => {
       const isBaseline = row.model === baseline?.model;
       return `<tr><th scope="row">${modelLabel(label(row.model))}${isBaseline ? ` <span class="muted">(${escape(baseline.label)})</span>` : ""}</th>
-        <td>${counts.format(row.exposedUsers)}</td><td>${percent(row.observedShare.value)}</td>
-        <td>${percent(row.ctr.value)} (${counts.format(row.ctr.numerator)} / ${counts.format(row.ctr.denominator)})</td>
-        <td>${isBaseline ? "Baseline" : signed(row.ctrLift, "%")}</td>
-        <td>${row.readsPerThousand.value?.toFixed(1) ?? "—"} (${counts.format(row.readsPerThousand.numerator)} / ${counts.format(row.readsPerThousand.denominator)})</td>
-        <td>${isBaseline ? "Baseline" : signed(row.readLift, "%")}</td></tr>`;
+        <td>${counts.format(row.exposedUsers)}</td><td>${counts.format(row.ctr.denominator)}</td>
+        <td>${counts.format(row.ctr.numerator)}</td><td>${percent(row.ctr.value)}</td>
+        <td>${isBaseline ? "Baseline" : signed(row.ctrLift, "%")}</td></tr>`;
     }).join("");
-  }
-
-  function renderModelRates(id, rows, label) {
-    element(id).innerHTML = rows.map(({ model, rate }) =>
-      `<tr><th scope="row">${modelLabel(label(model))}</th><td>${counts.format(rate.numerator)}</td>
-        <td>${counts.format(rate.denominator)}</td><td>${percent(rate.value)}</td></tr>`).join("");
   }
 
   function trendSeries(days, variants) {
@@ -179,8 +166,7 @@
       `<tr><th scope="row">${escape(row.eventKey)}</th><td>${modelLabel(label(row.model))}</td>
         <td>${counts.format(row.exposedUsers)}</td>
         <td>${counts.format(row.impressions)}</td><td>${counts.format(row.clicks)}</td>
-        <td>${percent(row.ctr.value)}</td><td>${counts.format(row.engagedReads)}</td>
-        <td>${row.readsPerThousand.value?.toFixed(1) ?? "—"}</td></tr>`).join("");
+        <td>${percent(row.ctr.value)}</td></tr>`).join("");
   }
 
   function renderCtrTrend(engagement, variants) {
@@ -204,10 +190,6 @@
     const allocationPoints = bucketing.dailyShare;
     const labels = allocationPoints.map(({ date }) => dates.format(new Date(date)));
     renderTrend("allocation-trend", labels, variants, trendSeries(allocationPoints, variants), { showTargets: true });
-    element("exposure-rows").innerHTML = bucketing.exposure.map(({ model, expectedUsers, exposedUsers, percentageExposed }) =>
-      `<tr><th scope="row">${modelLabel(label(model))}</th><td>${counts.format(expectedUsers)}</td>
-        <td>${counts.format(exposedUsers)}</td><td>${percent(percentageExposed)}</td></tr>`).join("");
-    renderModelRates("consistency-rows", bucketing.consistency, label);
     renderPlacements(engagement, label);
     renderCtrTrend(engagement, variants);
   }

@@ -23,32 +23,27 @@
   const offsets = [22, -26, 5, 31, -13, 19, -8, 35, 17, -20, 12, -4, 29, -24];
   const sampleDays = offsets.map((offset, day) => {
     const date = new Date(lastSampleDate - (offsets.length - day - 1) * millisecondsPerDay).toISOString().slice(0, 10);
-    const eligibleUsers = 1850 + day * 41 + (day % 3) * 95;
-    const unassignedUsers = day === 9 ? 3 : 0;
-    const firstModelUsers = Math.round(eligibleUsers * mockExperiment.models[0].weight / 100) + offset;
-    const modelCounts = [firstModelUsers, eligibleUsers - firstModelUsers - unassignedUsers];
-    const models = mockExperiment.models.map(({ name }, index) => {
-      const bucketUsers = modelCounts[index];
-      const repeatAssignments = Math.round(bucketUsers * (0.21 + day % 3 * 0.02));
-      return {
-        name, bucketUsers, repeatAssignments,
-        sameModelUsers: repeatAssignments - (day === 9 ? index + 1 : 0)
-      };
-    });
-    const placements = mockExperiment.eventKeys.flatMap((eventKey, placement) => models.map(({ name, bucketUsers }, index) => {
-      const exposedUsers = Math.round(bucketUsers * (0.74 - placement * 0.2 + day % 3 * 0.02));
+    const exposedUsers = 1850 + day * 41 + (day % 3) * 95;
+    const firstModelUsers = Math.round(exposedUsers * mockExperiment.models[0].weight / 100) + offset;
+    const models = mockExperiment.models.map(({ name }, index) => ({
+      name, exposedUsers: index === 0 ? firstModelUsers : exposedUsers - firstModelUsers
+    }));
+    // Some visitors see both placements. Their union covers each model's audience.
+    const placements = mockExperiment.eventKeys.flatMap((eventKey, placement) => models.map((model, index) => {
+      const exposedUsers = Math.round(model.exposedUsers * (0.78 - placement * 0.2 + day % 3 * 0.02));
       const impressions = Math.round(exposedUsers * (1.35 + day % 4 * 0.07));
       const clicks = Math.round(impressions * (0.041 + index * 0.009 - placement * 0.006 + offset / 8000));
-      return { eventKey, model: name, exposedUsers, impressions, clicks, engagedReads: Math.round(clicks * (0.52 + index * 0.06)) };
+      return { eventKey, model: model.name, exposedUsers, impressions, clicks };
     }));
-    // Simulate overlap so experiment-wide exposure counts a user only once.
-    for (const model of models) {
-      const [first, second] = placements.filter((row) => row.model === model.name);
-      const overlap = Math.round(second.exposedUsers * 0.65);
-      model.exposedUsers = first.exposedUsers + second.exposedUsers - overlap;
-    }
-    return { date, eligibleUsers, unassignedUsers, models, placements };
+    return { date, exposedUsers, models, placements };
   });
+
+  // Mock a fixed returning cohort in every day of a series. The API supplies
+  // actual period distinct counts directly, never a sum of daily uniques.
+  function mockPeriodUsers(rows) {
+    const returning = Math.floor(Math.min(...rows.map((row) => row.exposedUsers)) * 0.2);
+    return sum(rows, "exposedUsers") - returning * (rows.length - 1);
+  }
 
   function mockHourlyCounts({ date, placements }) {
     const midnight = Date.parse(`${date}T00:00:00+07:00`);
@@ -83,23 +78,22 @@
       const placements = mockExperiment.eventKeys.flatMap((eventKey) => mockExperiment.models.map(({ name }) => {
         const rows = daily.flatMap((day) => day.placements.filter((row) => row.eventKey === eventKey && row.model === name));
         return {
-          eventKey, model: name, exposedUsers: sum(rows, "exposedUsers"), impressions: sum(rows, "impressions"),
-          clicks: sum(rows, "clicks"), engagedReads: sum(rows, "engagedReads")
+          eventKey, model: name, exposedUsers: mockPeriodUsers(rows), impressions: sum(rows, "impressions"),
+          clicks: sum(rows, "clicks")
         };
       }));
       const models = mockExperiment.models.map(({ name }) => {
         const rows = daily.flatMap((day) => day.models.filter((row) => row.name === name));
         const engagement = placements.filter((row) => row.model === name);
         return {
-          name, bucketUsers: sum(rows, "bucketUsers"), exposedUsers: sum(rows, "exposedUsers"), repeatAssignments: sum(rows, "repeatAssignments"),
-          sameModelUsers: sum(rows, "sameModelUsers"),
-          impressions: sum(engagement, "impressions"), clicks: sum(engagement, "clicks"), engagedReads: sum(engagement, "engagedReads")
+          name, exposedUsers: mockPeriodUsers(rows),
+          impressions: sum(engagement, "impressions"), clicks: sum(engagement, "clicks")
         };
       });
       return {
         period: { startDate: daily[0].date, endDate: daily.at(-1).date },
-        eligibleUsers: sum(daily, "eligibleUsers"),
-        unassignedUsers: sum(daily, "unassignedUsers"),
+        // Mock models have mutually exclusive audiences.
+        exposedUsers: sum(models, "exposedUsers"),
         models, placements, daily, hourly: daily.flatMap(mockHourlyCounts)
       };
     }
@@ -141,25 +135,19 @@
    * @property {number} exposedUsers Distinct users for this model and placement.
    * @property {number} impressions
    * @property {number} clicks
-   * @property {number} engagedReads Attributed read events.
    *
    * @typedef {Object} ModelCounts
    * @property {string} name
-   * @property {number} bucketUsers Distinct users in the configured bucket, for allocation diagnostics.
    * @property {number} exposedUsers Distinct users exposed across experiment placements.
-   * @property {number} repeatAssignments Users with at least two eligible assignments under this version.
-   * @property {number} sameModelUsers Repeat-assignment users who always kept their initial model.
    * @property {number} impressions Across experiment placements.
    * @property {number} clicks Across experiment placements.
-   * @property {number} engagedReads Across experiment placements.
    *
-   * @typedef {{date: string, eligibleUsers: number, models: {name: string, bucketUsers: number}[], placements: PlacementCounts[]}} DailyCounts
+   * @typedef {{date: string, exposedUsers: number, models: {name: string, exposedUsers: number}[], placements: PlacementCounts[]}} DailyCounts
    * @typedef {{eventKey: string, model: string, impressions: number, clicks: number}} CtrCounts
    * @typedef {{bucketStart: string, placements: CtrCounts[]}} HourlyCounts
    * @typedef {Object} MonitoringCounts
    * @property {MonitoringPeriod} period
-   * @property {number} eligibleUsers Distinct eligible users for the entire period.
-   * @property {number} unassignedUsers Distinct eligible users with no model for the period.
+   * @property {number} exposedUsers Distinct show visitors across all models and placements.
    * @property {ModelCounts[]} models One rollup for each configured model.
    * @property {PlacementCounts[]} placements One period rollup per experiment event key and model.
    * @property {DailyCounts[]} daily Chronological points by Jakarta calendar date.
@@ -171,18 +159,15 @@
    * @property {function(MonitoringQuery): Promise<MonitoringCounts|null>} getCounts
    * Providers supply deduplicated period counts independently of daily counts.
    *
-   * @typedef {{model: string, exposedUsers: number, observedShare: MonitoringRate, ctr: MonitoringRate, readsPerThousand: MonitoringRate, ctrLift: number|null, readLift: number|null}} SummaryModel
-   * Lift is relative percent change. Reads are scaled per 1,000 exposed users.
-   * @typedef {{eligibleUsers: number, unassigned: MonitoringRate, ctr: MonitoringRate, engagedReads: number, models: SummaryModel[], largestGap: AllocationRow|null, ctrLeaders: string[], readLeaders: string[]}} MonitoringSummary
-   * Leader arrays contain all tied models, or are empty when the rate is unavailable.
-   * @typedef {{model: string|null, configuredWeight: number, expectedUsers: number, observedShare: MonitoringRate, gap: number|null}} AllocationRow
-   * A null model denotes unassigned users. Gap is in percentage points.
+   * @typedef {{model: string, exposedUsers: number, ctr: MonitoringRate, ctrLift: number|null}} SummaryModel
+   * CTR carries clicks as numerator and impressions as denominator. Lift is relative percent change.
+   * @typedef {{exposedUsers: number, ctr: MonitoringRate, models: SummaryModel[], largestGap: AllocationRow|null, ctrLeaders: string[]}} MonitoringSummary
+   * @typedef {{model: string, configuredWeight: number, expectedUsers: number, observedShare: MonitoringRate, gap: number|null}} AllocationRow
+   * Observed share compares model and experiment distinct show visitors. Gap is in percentage points.
    * @typedef {{model: string, rate: MonitoringRate}} ModelRate
    * @typedef {{date: string, models: ModelRate[]}} DailyRates
-   * @typedef {{model: string, expectedUsers: number, exposedUsers: number, percentageExposed: number|null}} ModelExposure
-   * Percentage exposed is distinct exposed users divided by expected users, multiplied by 100.
-   * @typedef {{allocation: AllocationRow[], dailyShare: DailyRates[], exposure: ModelExposure[], consistency: ModelRate[]}} MonitoringBucketing
-   * @typedef {{eventKey: string, model: string, exposedUsers: number, impressions: number, clicks: number, engagedReads: number, ctr: MonitoringRate, readsPerThousand: MonitoringRate}} MonitoringPlacement
+   * @typedef {{allocation: AllocationRow[], dailyShare: DailyRates[]}} MonitoringBucketing
+   * @typedef {PlacementCounts & {ctr: MonitoringRate}} MonitoringPlacement
    * @typedef {{bucketStart: string, models: ModelRate[]}} CtrPoint
    * ISO timestamp at the start of the Jakarta day or hour. Rates carry clicks and impressions.
    * @typedef {{eventKey: string|null, daily: CtrPoint[], hourly: CtrPoint[]}} CtrSeries
@@ -196,69 +181,46 @@
     return structuredClone(await provider.listExperiments());
   }
 
-  function rate(numerator, denominator, scale = 100) {
-    return { numerator, denominator, value: denominator ? numerator / denominator * scale : null };
+  function rate(numerator, denominator) {
+    return { numerator, denominator, value: denominator ? numerator / denominator * 100 : null };
   }
 
   function lift(metric, baseline) {
     return metric.value === null || !baseline?.value ? null : (metric.value / baseline.value - 1) * 100;
   }
 
-  function leaders(rows, key) {
-    const best = Math.max(...rows.map((row) => row[key].value ?? -Infinity));
-    return rows.filter((row) => row[key].value === best).map((row) => row.model);
-  }
-
   function summarize(experiment, counts, allocation) {
     const models = counts.models.map((row) => ({
       model: row.name, exposedUsers: row.exposedUsers,
-      observedShare: rate(row.bucketUsers, counts.eligibleUsers),
-      ctr: rate(row.clicks, row.impressions),
-      readsPerThousand: rate(row.engagedReads, row.exposedUsers, 1000)
+      ctr: rate(row.clicks, row.impressions)
     }));
     const baseline = models.find(({ model }) => model === experiment.baseline?.model);
-    const gaps = allocation.filter((row) => row.model !== null && row.gap !== null);
+    const best = Math.max(...models.map((row) => row.ctr.value ?? -Infinity));
+    const gaps = allocation.filter((row) => row.gap !== null);
     return {
-      eligibleUsers: counts.eligibleUsers,
-      unassigned: rate(counts.unassignedUsers, counts.eligibleUsers),
+      exposedUsers: counts.exposedUsers,
       ctr: rate(sum(counts.models, "clicks"), sum(counts.models, "impressions")),
-      engagedReads: sum(counts.models, "engagedReads"),
       largestGap: gaps.reduce((largest, row) => !largest || Math.abs(row.gap) > Math.abs(largest.gap) ? row : largest, null),
-      ctrLeaders: leaders(models, "ctr"),
-      readLeaders: leaders(models, "readsPerThousand"),
-      models: models.map((row) => ({
-        ...row, ctrLift: lift(row.ctr, baseline?.ctr), readLift: lift(row.readsPerThousand, baseline?.readsPerThousand)
-      }))
+      ctrLeaders: models.filter((row) => row.ctr.value === best).map((row) => row.model),
+      models: models.map((row) => ({ ...row, ctrLift: lift(row.ctr, baseline?.ctr) }))
     };
-  }
-
-  function allocationRow(model, configuredWeight, users, eligibleUsers) {
-    const observedShare = rate(users, eligibleUsers);
-    return {
-      model, configuredWeight, observedShare, expectedUsers: Math.round(eligibleUsers * configuredWeight / 100),
-      gap: observedShare.value === null ? null : observedShare.value - configuredWeight
-    };
-  }
-
-  function modelRates(rows, numerator, denominator) {
-    return rows.map((row) => ({ model: row.name, rate: rate(row[numerator], row[denominator]) }));
   }
 
   function getBucketing(experiment, counts) {
-    const allocation = experiment.models.map(({ name, weight }) => allocationRow(name, weight,
-      counts.models.find((row) => row.name === name).bucketUsers, counts.eligibleUsers));
-    allocation.push(allocationRow(null, Math.max(0, 100 - sum(experiment.models, "weight")),
-      counts.unassignedUsers, counts.eligibleUsers));
+    const allocation = experiment.models.map(({ name, weight }) => {
+      const users = counts.models.find((row) => row.name === name).exposedUsers;
+      const observedShare = rate(users, counts.exposedUsers);
+      return {
+        model: name, configuredWeight: weight, observedShare,
+        expectedUsers: Math.round(counts.exposedUsers * weight / 100),
+        gap: observedShare.value === null ? null : observedShare.value - weight
+      };
+    });
     return {
       allocation,
-      dailyShare: counts.daily.map(({ date, eligibleUsers, models }) => ({
-        date, models: models.map(({ name, bucketUsers }) => ({ model: name, rate: rate(bucketUsers, eligibleUsers) }))
-      })),
-      exposure: counts.models.map(({ name, exposedUsers }) => {
-        const { expectedUsers } = allocation.find(({ model }) => model === name);
-        return { model: name, expectedUsers, exposedUsers, percentageExposed: rate(exposedUsers, expectedUsers).value };
-      }),
-      consistency: modelRates(counts.models, "sameModelUsers", "repeatAssignments")
+      dailyShare: counts.daily.map(({ date, exposedUsers, models }) => ({
+        date, models: models.map((row) => ({ model: row.name, rate: rate(row.exposedUsers, exposedUsers) }))
+      }))
     };
   }
 
@@ -279,8 +241,7 @@
     }));
     return {
       placements: counts.placements.map((row) => ({
-        ...row, ctr: rate(row.clicks, row.impressions),
-        readsPerThousand: rate(row.engagedReads, row.exposedUsers, 1000)
+        ...row, ctr: rate(row.clicks, row.impressions)
       })),
       ctrTrends: [null, ...experiment.eventKeys].map((eventKey) => ({
         eventKey,
@@ -300,7 +261,7 @@
     const experiment = experiments.find(({ id, version }) => id === query.experimentId && version === query.version);
     if (!experiment) return null;
     const counts = await provider.getCounts(query);
-    if (!counts || !counts.eligibleUsers) return null;
+    if (!counts || (!counts.exposedUsers && !counts.models.some((row) => row.impressions || row.clicks))) return null;
     const bucketing = getBucketing(experiment, counts);
     return structuredClone({
       experiment, period: counts.period, provenance: provider.label,

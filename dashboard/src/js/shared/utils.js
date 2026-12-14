@@ -22,5 +22,4 @@
     var parts = location.pathname.split("/").filter(Boolean);
     return parts.length > 1 ? decodeURIComponent(parts[1]) : "";
   };
-  window.getRouteId = window.getRouteName;
 })();
