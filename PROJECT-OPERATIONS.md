@@ -17,7 +17,7 @@ See the [experiment schema and validation reference](dashboard/experiment-config
 
 1. Extract a single calendar day in Jakarta time (WIB) using the [BigQuery extraction guide](dashboard/monitoring-bigquery-extraction.md). Keep any workbook with visitor identifiers in approved private storage.
 2. Use the raw rows privately to calculate aggregate impressions, clicks, and distinct exposed users. Check the [Excel reconciliation reference](dashboard/monitoring-excel-reconciliation.md) for the first import. Resolve the config version and tracking mappings effective on the report date.
-3. Publish only the aggregate report to Elasticsearch. Use the experiment name, reporting scope, and date range as the report key. Include the version in the key if the index stores multiple config versions for the same window. The adapter supports the current legacy `experimentId` envelope and the target `experimentName` envelope.
+3. Publish only the aggregate report to Elasticsearch. Use the experiment name, reporting scope, and date range as the report key. Include the version in the key if the index stores multiple config versions for the same window. New reports use the top-level `experimentName` field. Exact-match queries use `experimentName.keyword`. The current index has no top-level `experimentId`.
 4. The browser calls Express on the same origin. Express searches the private Elasticsearch endpoint and returns the report counts. The monitoring service uses those counts to render the three tabs and derive CTR, exposure share, and lift.
 
 For a multi-day report, count distinct users over the full window. A visitor present on multiple days counts once in the period. Compute CTR from summed clicks and impressions. The [Elasticsearch deployment plan](dashboard/monitoring-elasticsearch-deployment-plan.md) covers mapping, import, and promotion.
@@ -51,7 +51,7 @@ To test the live read path from the Express host, run:
 
 ```bash
 curl --fail-with-body http://127.0.0.1:3000/api/monitoring/experiments
-curl --fail-with-body 'http://127.0.0.1:3000/api/monitoring/counts?experimentName=Rekomendasi&version=1.3&days=1'
+curl --fail-with-body 'http://127.0.0.1:3000/api/monitoring/counts?experimentName=Rekomendasi&version=1.3&startDate=2026-12-09&endDate=2026-12-09'
 ```
 
 These commands assume the initial Rekomendasi v1.3 report remains available. For 9 December 2026 WIB, the accepted experiment-only totals are 232,825 exposed users, 2,511,920 impressions, and 97,685 clicks.
