@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "experimentId": "recommendation_detikcom_001",
+  "experimentName": "Rekomendasi",
   "configVersion": "1.3",
   "scope": "experiment_placements",
   "startDate": "2026-12-09",

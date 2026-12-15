@@ -1,6 +1,6 @@
 # Rekomendasi monitoring report — 9 December 2026
 
-This Google Sheets snapshot preserves the supplied tab names and values. Raw data, daily exposure and hourly CTR show selected rows only. The [daily extraction query](query.md#single-daily-extraction-query) defines the raw columns and uses Jakarta time (WIB).
+This Google Sheets snapshot preserves the supplied tab names and values. Raw data, daily exposure and hourly CTR show selected rows only. The [daily extraction query](monitoring-bigquery-extraction.md#single-daily-extraction-query) defines the raw columns and uses Jakarta time (WIB).
 
 ## 09-12-2026 Raw Data
 

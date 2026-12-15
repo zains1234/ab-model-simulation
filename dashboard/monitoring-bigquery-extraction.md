@@ -1,4 +1,4 @@
-# Dashboard Queries (`detik_impression_analytic.impression_raw`)
+# Monitoring BigQuery extraction
 
 ## Purpose
 Stores SQL query specifications and BigQuery queries used to power metrics and experiment/variant comparisons in the Model Assignment Dashboard (`src/js/services/api-service.js` and `src/js/services/monitoringService.js`), aligned with the `impression_raw` schema and guardrails in root `AGENTS.md`.

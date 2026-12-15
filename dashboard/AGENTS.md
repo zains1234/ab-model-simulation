@@ -4,12 +4,22 @@
 - **Core Purpose:** A web dashboard that generates configuration files for Tag Manager to split users across different models in a media company (e.g., ensuring a specific user consistently gets assigned to the same model).
 - **Splitting Logic:** Uses deterministic hashing and bucketing so returning users stay consistently assigned to their assigned model bucket.
 
+## Documentation
+
+| Topic | Guide |
+|---|---|
+| Setup, routes, saves and ZIP export | [Dashboard README](README.md) |
+| Experiment and manifest fields, uniqueness, and editor checks | [Experiment config schema and validation](experiment-config-schema-and-validation.md) |
+| Source schema, query rules, and daily extraction | [Monitoring BigQuery extraction](monitoring-bigquery-extraction.md) |
+| Workbook fields and first-import totals | [Monitoring Excel reconciliation](monitoring-excel-reconciliation.md) |
+| Temporary JSON preview and provider migration | [Monitoring JSON preview and Elasticsearch handoff](monitoring-json-preview-and-elasticsearch-handoff.md) |
+| Import, indexing, API access and release checks | [Monitoring Elasticsearch deployment plan](monitoring-elasticsearch-deployment-plan.md) |
+
 # Project Roadmap & Phases
 1. **Phase 1 (Completed):** Dashboard UI inside `./dashboard/` to generate the Tag Manager config and download the config file manually to push to the CDN.
-2. **Phase 2 (Current Priority - Monitoring Dashboard with Dummy Data):**
+2. **Phase 2 (Current Priority - Monitoring Dashboard):**
   - Build a monitoring dashboard inside `./dashboard/` to visualize and compare how each assigned model impacts user metrics.
-  - **Architecture Requirement (Crucial):** Decouple the UI from the data source using a clean service/adapter layer (e.g., a dedicated data service or API abstraction with typed schemas) populated with realistic dummy data. This ensures switching from dummy data to real analytics/API data in the future requires minimal changes and zero UI refactoring.
-  - Use `dashboard/query.md` for dashboard query specifications and SQL queries mapped to the service/adapter layer.
+  - **Architecture Requirement (Crucial):** Decouple the UI from the data source using a clean service/adapter layer (e.g., a dedicated data service or API abstraction with typed schemas) backed by the workbook aggregate and an optional mock provider. This ensures switching from dummy data to real analytics/API data in the future requires minimal changes and zero UI refactoring.
 3. **Phase 3 (Future Step - Instant CDN Deployment):**
   - Automate CDN deployment so that saving or setting a config to an **active state** pushes it to the CDN instantly.
 
