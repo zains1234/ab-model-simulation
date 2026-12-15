@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const DATA_SOURCE = "mock";
+  const DATA_SOURCE = new URLSearchParams(window.location.search).get("source") === "json" ? "json" : "mock";
 
   const mockExperiment = {
     id: "recommendation_detikcom_001",
@@ -99,6 +99,30 @@
     }
   };
 
+  let previewRequest;
+  function loadPreview() {
+    previewRequest ??= fetch("/api/monitoring/preview").then((response) => {
+      if (!response.ok) throw new Error("Local workbook preview is unavailable.");
+      return response.json();
+    });
+    return previewRequest;
+  }
+
+  /** @type {MonitoringProvider} */
+  const jsonProvider = {
+    label: "Workbook aggregate · configuration version assumed",
+    async listExperiments() {
+      const { experiment, counts } = await loadPreview();
+      return [{ ...experiment, availableDays: [counts.daily.length] }];
+    },
+    async getCounts({ experimentId, version, days }) {
+      const { experiment, counts } = await loadPreview();
+      return experiment.id === experimentId && experiment.version === version && counts.daily.length === days
+        ? counts
+        : null;
+    }
+  };
+
   /** @type {MonitoringProvider} */
   const apiProvider = {
     label: "Analytics data",
@@ -111,7 +135,7 @@
     }
   };
 
-  const provider = { mock: mockProvider, api: apiProvider }[DATA_SOURCE];
+  const provider = { mock: mockProvider, json: jsonProvider, api: apiProvider }[DATA_SOURCE];
 
   /**
    * @typedef {Object} MonitoringExperiment
@@ -123,6 +147,7 @@
    * @property {{name: string, weight: number}[]} models Ordered configuration weights in percent.
    * @property {string[]} eventKeys Experiment placements eligible for variant comparison.
    * @property {{model: string, label: string}|null} baseline
+   * @property {number[]} [availableDays] Published trailing window lengths. Defaults to 7 and 14.
    *
    * @typedef {{experimentId: string, version: string, days: number}} MonitoringQuery
    * @typedef {{startDate: string, endDate: string}} MonitoringPeriod Inclusive ISO calendar dates.

@@ -1,0 +1,834 @@
+{
+  "schemaVersion": 1,
+  "experimentId": "recommendation_detikcom_001",
+  "configVersion": "1.3",
+  "scope": "experiment_placements",
+  "startDate": "2026-12-09",
+  "endDate": "2026-12-09",
+  "sourceChecksum": "a9b8c87426f847843690736614a556fb3796ec9581b30eb016cd9d44301bc52e",
+  "experiment": {
+    "id": "recommendation_detikcom_001",
+    "name": "Rekomendasi",
+    "version": "1.3",
+    "status": "active",
+    "target": {
+      "project": "detikcom",
+      "environment": "production",
+      "platform": "wp/detail/search",
+      "feature": "recommendation"
+    },
+    "models": [
+      {
+        "name": "modelA",
+        "weight": 60
+      },
+      {
+        "name": "modelB",
+        "weight": 40
+      }
+    ],
+    "eventKeys": [
+      "boxrekomendasi",
+      "beritarekomendasi"
+    ],
+    "baseline": {
+      "model": "modelA",
+      "label": "Comparison baseline"
+    }
+  },
+  "counts": {
+    "period": {
+      "startDate": "2026-12-09",
+      "endDate": "2026-12-09"
+    },
+    "exposedUsers": 232825,
+    "models": [
+      {
+        "name": "modelA",
+        "exposedUsers": 139689,
+        "impressions": 1506364,
+        "clicks": 58177
+      },
+      {
+        "name": "modelB",
+        "exposedUsers": 93166,
+        "impressions": 1005556,
+        "clicks": 39508
+      }
+    ],
+    "placements": [
+      {
+        "eventKey": "boxrekomendasi",
+        "model": "modelA",
+        "exposedUsers": 106433,
+        "impressions": 1216461,
+        "clicks": 50113
+      },
+      {
+        "eventKey": "boxrekomendasi",
+        "model": "modelB",
+        "exposedUsers": 70960,
+        "impressions": 812600,
+        "clicks": 34281
+      },
+      {
+        "eventKey": "beritarekomendasi",
+        "model": "modelA",
+        "exposedUsers": 50428,
+        "impressions": 289903,
+        "clicks": 8064
+      },
+      {
+        "eventKey": "beritarekomendasi",
+        "model": "modelB",
+        "exposedUsers": 33505,
+        "impressions": 192956,
+        "clicks": 5227
+      }
+    ],
+    "daily": [
+      {
+        "date": "2026-12-09",
+        "exposedUsers": 232825,
+        "models": [
+          {
+            "name": "modelA",
+            "exposedUsers": 139689
+          },
+          {
+            "name": "modelB",
+            "exposedUsers": 93166
+          }
+        ],
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "exposedUsers": 106433,
+            "impressions": 1216461,
+            "clicks": 50113
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "exposedUsers": 70960,
+            "impressions": 812600,
+            "clicks": 34281
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "exposedUsers": 50428,
+            "impressions": 289903,
+            "clicks": 8064
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "exposedUsers": 33505,
+            "impressions": 192956,
+            "clicks": 5227
+          }
+        ]
+      }
+    ],
+    "hourly": [
+      {
+        "bucketStart": "2026-12-08T17:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 12780,
+            "clicks": 762
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 8010,
+            "clicks": 454
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 5922,
+            "clicks": 121
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 3754,
+            "clicks": 60
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-08T18:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 8735,
+            "clicks": 462
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 5810,
+            "clicks": 334
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 5948,
+            "clicks": 80
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 3952,
+            "clicks": 55
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-08T19:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 7505,
+            "clicks": 386
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 5034,
+            "clicks": 261
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 5502,
+            "clicks": 86
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 3796,
+            "clicks": 50
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-08T20:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 11204,
+            "clicks": 634
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 7231,
+            "clicks": 353
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 7161,
+            "clicks": 96
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 4917,
+            "clicks": 57
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-08T21:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 22175,
+            "clicks": 1465
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 14622,
+            "clicks": 1017
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 8353,
+            "clicks": 194
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 5595,
+            "clicks": 121
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-08T22:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 38616,
+            "clicks": 2281
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 25283,
+            "clicks": 1540
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 11021,
+            "clicks": 293
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 7439,
+            "clicks": 200
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-08T23:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 40773,
+            "clicks": 2358
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 28167,
+            "clicks": 1570
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 8144,
+            "clicks": 327
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 5592,
+            "clicks": 217
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T00:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 59515,
+            "clicks": 2681
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 39879,
+            "clicks": 1750
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 11901,
+            "clicks": 430
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 7904,
+            "clicks": 277
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T01:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 83489,
+            "clicks": 3359
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 56256,
+            "clicks": 2335
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 17580,
+            "clicks": 512
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 11512,
+            "clicks": 358
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T02:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 83097,
+            "clicks": 3287
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 54967,
+            "clicks": 2016
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 16010,
+            "clicks": 443
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 10535,
+            "clicks": 285
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T03:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 81025,
+            "clicks": 3023
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 56039,
+            "clicks": 2088
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 15939,
+            "clicks": 430
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 10826,
+            "clicks": 269
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T04:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 86793,
+            "clicks": 3016
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 57785,
+            "clicks": 1995
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 19328,
+            "clicks": 548
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 12657,
+            "clicks": 327
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T05:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 74809,
+            "clicks": 2692
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 49487,
+            "clicks": 1960
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 18882,
+            "clicks": 580
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 13131,
+            "clicks": 415
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T06:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 88049,
+            "clicks": 3136
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 57814,
+            "clicks": 2132
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 20296,
+            "clicks": 584
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 13148,
+            "clicks": 332
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T07:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 88791,
+            "clicks": 3111
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 60534,
+            "clicks": 2226
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 18134,
+            "clicks": 531
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 12456,
+            "clicks": 386
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T08:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 84453,
+            "clicks": 3006
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 57858,
+            "clicks": 2230
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 16355,
+            "clicks": 448
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 10817,
+            "clicks": 311
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T09:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 77440,
+            "clicks": 2714
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 51890,
+            "clicks": 2100
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 14701,
+            "clicks": 399
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 10117,
+            "clicks": 303
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T10:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 56420,
+            "clicks": 2406
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 37403,
+            "clicks": 1597
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 12695,
+            "clicks": 308
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 8446,
+            "clicks": 229
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T11:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 44873,
+            "clicks": 2006
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 29268,
+            "clicks": 1374
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 13402,
+            "clicks": 350
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 8447,
+            "clicks": 201
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T12:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 41132,
+            "clicks": 1909
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 27760,
+            "clicks": 1402
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 10307,
+            "clicks": 290
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 7059,
+            "clicks": 179
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T13:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 40097,
+            "clicks": 1900
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 25940,
+            "clicks": 1185
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 10057,
+            "clicks": 308
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 6330,
+            "clicks": 196
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T14:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 37683,
+            "clicks": 1601
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 23581,
+            "clicks": 960
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 9198,
+            "clicks": 295
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 6079,
+            "clicks": 184
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T15:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 28094,
+            "clicks": 1185
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 19132,
+            "clicks": 790
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 7676,
+            "clicks": 257
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 4921,
+            "clicks": 124
+          }
+        ]
+      },
+      {
+        "bucketStart": "2026-12-09T16:00:00.000Z",
+        "placements": [
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelA",
+            "impressions": 18913,
+            "clicks": 733
+          },
+          {
+            "eventKey": "boxrekomendasi",
+            "model": "modelB",
+            "impressions": 12850,
+            "clicks": 612
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelA",
+            "impressions": 5391,
+            "clicks": 154
+          },
+          {
+            "eventKey": "beritarekomendasi",
+            "model": "modelB",
+            "impressions": 3526,
+            "clicks": 91
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,10 +1,10 @@
 # Dashboard hotfix for unassigned event configuration
 
-Add an **Unassigned** card inside each experiment event in **Variant configuration**. The card contains **URL** and **Tracking Rec**. Show it when a valid allocation leaves at least one SDK bucket uncovered. Static events already have their own URL and tracking code and keep their existing form.
+The editor includes an **Unassigned** card inside each experiment event in **Variant configuration**. The card contains **URL** and **Tracking Rec**. It appears when a valid allocation leaves at least one SDK bucket uncovered. Static events already have their own URL and tracking code and keep their existing form.
 
 ## Config contract
 
-Add optional `events.<event_key>.unassigned` to schema-version-2 experiment events. The following event fragment assumes modelA has 60% and modelB has 20%, leaving buckets 80–99 uncovered. The URLs are illustrative.
+Schema-version-2 experiment events support optional `events.<event_key>.unassigned`. The following event fragment assumes modelA has 60% and modelB has 20%, leaving buckets 80–99 uncovered. The URLs are illustrative.
 
 ```json
 {
@@ -22,15 +22,14 @@ Add optional `events.<event_key>.unassigned` to schema-version-2 experiment even
 }
 ```
 
-Both fields may be left blank to retain legacy behavior. When either is set, require both as trimmed nonempty strings. Use a dedicated tracking code that downstream tracking can distinguish from the model codes. Keep model names, percentages, event keys, and manifest schema version 3 in their existing structures. The deployed 60/40 example has full coverage and requires no migration.
+Both fields may be left blank to retain legacy behavior. When either is set, require both as trimmed nonempty strings. Use a dedicated tracking code that downstream tracking can distinguish from the model codes. Keep model names, percentages, event keys, and manifest schema version 3 in their existing structures. The repository’s 60/40 example has full coverage and requires no migration.
 
-## Implementation
+## Current implementation
 
-- In [configuration.html](src/pages/configuration.html) and [configuration.css](src/css/pages/configuration.css), follow the existing Variant configuration layout and reuse the variant card and input grid styles where possible.
-- In [legacy-core.js](src/js/legacy-core.js), extend `renderEventFields` and `updateModelTotalPercentage` to render and toggle the card without rebuilding unrelated inputs on each percentage keystroke. Match SDK `select` by checking whether bucket 99 remains uncovered after summing valid allocations in model order. A 99% total leaves bucket 99 uncovered. A 99.5% total covers it. Hide the card while allocations are invalid and preserve the existing validation errors.
-- Extend `currentEvents`, `validate`, `validateVariantJson`, and `applyVariantJson` so the form and JSON editor round-trip the optional pair and surface event-specific errors. Use the existing event synchronization path for model add, remove, and rename. Preserve typed values during temporary visibility changes within the same edit. Clear the saved pair if the event becomes static or the allocation covers every bucket.
-- In [configuration.js](src/js/pages/configuration.js), account for the `currentData` merge of old and new event properties. Explicitly remove an inapplicable or cleared `unassigned` property after merging so it cannot come back from the original snapshot. Ensure dirty-state comparison detects clearing a saved pair.
-- Verify `migrateExperiment`, TEMP save and reopen, duplication, and the manual export flow. [api-service.js](src/js/services/api-service.js) already clones the payload for export and removes workspace metadata. The saved event property should carry through that path.
+- [legacy-core.js](src/js/legacy-core.js) renders and toggles the fallback card. Bucket coverage follows the SDK’s integer buckets. A 99% allocation leaves bucket 99 uncovered. A 99.5% allocation covers it.
+- Form serialization, validation and JSON editing support the optional pair. The form preserves typed values through a temporary visibility change. Saving full coverage, switching to a static event, or clearing both fields omits the pair.
+- [configuration.js](src/js/pages/configuration.js) removes an omitted fallback when merging event edits with the original snapshot. The temporary workspace preserves valid fallback fields and [api-service.js](src/js/services/api-service.js) strips workspace metadata for export.
+- The dashboard reserves `__unassigned` as SDK metadata. The configured `tracking_rec` is the telemetry value carried through the impression tag.
 
 ## Acceptance checks
 
@@ -39,4 +38,4 @@ Both fields may be left blank to retain legacy behavior. When either is set, req
 - Clearing both fields removes a previously saved pair. Entering one field produces an event-specific error. JSON apply, save, reopen, and export preserve a valid pair.
 - Existing configs with full or partial allocation still open and save. Config exports preserve the assigned variants and manifest format.
 
-Deploy alongside the [SDK hotfix](../sdk/hotfix-unassigned-routing.md).
+Verify deployment alongside the [SDK routing contract](../sdk/hotfix-unassigned-routing.md).

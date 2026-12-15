@@ -265,6 +265,16 @@
     });
   });
 
+  function updateRanges() {
+    const range = element("monitoring-range");
+    const previous = range.value;
+    const experiment = experiments[Number(element("monitoring-experiment").value)];
+    const days = experiment.availableDays ?? [7, 14];
+    range.replaceChildren(...days.map((length) =>
+      new Option(length === 1 ? "1 day" : `Last ${length} days`, String(length))));
+    if (days.includes(Number(previous))) range.value = previous;
+  }
+
   async function init() {
     setState("loading", "Loading monitoring experiments…");
     try {
@@ -276,8 +286,12 @@
       element("monitoring-experiment").replaceChildren(...experiments.map((experiment, index) =>
         new Option(`${experiment.name} · v${experiment.version}`, String(index))));
       element("monitoring-experiment").disabled = false;
+      updateRanges();
       element("monitoring-range").disabled = false;
-      element("monitoring-experiment").addEventListener("change", refresh);
+      element("monitoring-experiment").addEventListener("change", () => {
+        updateRanges();
+        refresh();
+      });
       element("monitoring-range").addEventListener("change", refresh);
       element("monitoring-placement").addEventListener("change", () => {
         if (!currentReport) return;

@@ -6,6 +6,7 @@ const path = require('path');
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = __dirname;
+const monitoringJsonPreview = process.env.MONITORING_JSON_PREVIEW === '1';
 
 app.disable('x-powered-by');
 app.use('/css', express.static(path.join(ROOT, 'src', 'css'), { maxAge: '1h' }));
@@ -19,10 +20,17 @@ app.get('/', (req, res) => res.sendFile(path.join(ROOT, 'src', 'pages', 'index.h
 app.get('/configuration/:name', (req, res) => res.sendFile(path.join(ROOT, 'src', 'pages', 'configuration.html')));
 app.get('/simulation/:name', (req, res) => res.sendFile(path.join(ROOT, 'src', 'pages', 'simulation.html')));
 
+if (monitoringJsonPreview) {
+  app.get('/api/monitoring/preview', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.sendFile(path.join(ROOT, 'monitoring-preview.json'));
+  });
+}
+
 app.get('/monitoring', (req, res) => res.sendFile(path.join(ROOT, 'src', 'pages', 'monitoring.html')));
 
 app.use((req, res) => res.status(404).send('Page not found'));
 
-app.listen(PORT, () => {
+app.listen(PORT, monitoringJsonPreview ? '127.0.0.1' : undefined, () => {
   console.log(`ABTEST Dashboard running at http://localhost:${PORT}`);
 });

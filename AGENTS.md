@@ -1,5 +1,3 @@
-### File 1: `./AGENTS.md` (Root Repository Source)
-```markdown
 # Repository Overview: `ab-model-simulation`
 This monorepo manages deterministic user model assignment (hashing & bucketing) for our media company's Google Tag Manager integration.
 
@@ -10,7 +8,15 @@ This monorepo manages deterministic user model assignment (hashing & bucketing) 
 - `sdk/`: Client-side model assignment SDK (called inside GTM) that reads the config and uses deterministic hashing & bucketing to assign a user to a specific model.
 - `impression/`: `impression.html` is the Google Tag Manager impression tag. It scans visible elements marked with `dtr-evt`, including dynamically inserted content, and sends eligible impressions through `detikBigDataSdk.collectEvent('show', collectData)`.
 - `origin/`: **Legacy / former version** of the dashboard in plain HTML (keep as reference only; do not apply new features here).
-- `tests/`: Automated test directory (currently unused).
+- `tests/`: Contains the assignment test script.
+
+## Start here
+
+- [Dashboard instructions](dashboard/AGENTS.md) and [dashboard README](dashboard/README.md) cover the browser workspace, manual CDN export, local development, and the mock monitoring adapter.
+- [Monitoring queries and CSV workflow](dashboard/query.md) cover BigQuery validation, all dashboard metrics, and offline analysis in Excel.
+- [Dashboard fallback configuration](dashboard/hotfix-unassigned-configuration.md) and [SDK fallback routing](sdk/hotfix-unassigned-routing.md) document the implemented unassigned behavior and rollout checks.
+
+The repository sample manifest uses schema v3 and points to experiment schema v2 for `recommendation_detikcom_001` (Rekomendasi v1.3). Its model weights are 60/40. The dashboard serves a mock monitoring preview. Live BigQuery validation, an analytics backend and automated CDN publishing are future work.
 
 ## Impression Attribution
 The SDK exposes resolved event configuration in `window.experimentAssignments` and assignment metadata in `window.dsrecExperiments`. The impression tag reads attribution from the rendered element. Verify that the page rendering the recommendation carries these values through to the DOM.
@@ -30,36 +36,3 @@ The tag includes `abt` only when both attributes have values. For unassigned tra
 - **Preserve Determinism & Schema Compatibility:** Keep dashboard exports compatible with `config/`, `gtm/`, and `sdk/`. Check changes to event fields against the DOM and payload mapping in `impression/impression.html`.
 - **Preserve Impression Behavior:** When editing the impression tag, check event filtering, viewport and CSS visibility, dynamic content, per-element and event/document deduplication, and retries after collection errors.
 - **Clarity:** Keep all explanations clear, concise, and well-commented.
-```
-
----
-### File 2: `./dashboard/AGENTS.md` (Dashboard-Specific Rules)
-```markdown
-# Dashboard Context & Goals (`./dashboard/`)
-Inherits all global rules from the root `../AGENTS.md`.
-
-## Core Purpose
-Active web application for creating/managing user-splitting configs (exported to `../config/` and consumed by `../gtm/` + `../sdk/`) and monitoring model performance.
-
-## Dashboard Folder Structure (`./dashboard/src/`)
-- `src/pages/`: HTML/page entry points.
-- `src/components/`: Reusable UI components.
-- `src/css/` & `src/css/pages/`: Global and page-specific styles.
-- `src/js/pages/`: Page-level controller scripts.
-- `src/js/services/`: Data fetching, config export/generation, and API/adapter services.
-- `src/js/shared/`: Shared utilities, constants, and helpers.
-- `public/`: Static assets (`assets/icons`, `assets/images`).
-- `dist/`: Build output directory (do not edit compiled files directly unless configured to do so).
-
-## Project Roadmap & Phases
-1. **Phase 1 (Completed):** Dashboard UI to generate Tag Manager configs (matching `../config/` schema) and download them manually to push to the CDN.
-2. **Phase 2 (Current Priority - Monitoring Dashboard with Dummy Data):**
-   - Build a monitoring view/page to track and compare how each assigned model (from `../config/` / `../sdk/`) impacts user behavior and metrics.
-   - **Data Adapter Requirement (Crucial):** Create a dedicated monitoring service inside `src/js/services/` (e.g., `monitoringService.js`) that exposes clean, well-documented functions returning standardized data schemas backed by realistic dummy data. Keep UI components in `src/components/` and `src/js/pages/` completely decoupled from the data source so switching to real analytics/API data later requires updating only the service layer.
-3. **Phase 3 (Future Step - Instant CDN Deployment):**
-   - Automate CDN deployment so setting a config to an **active state** pushes it directly to the CDN (replacing manual export/upload to `../config/`).
-
-## Dashboard-Specific Rules
-- Match existing modular JS, component, and CSS conventions inside `src/`.
-- Always align model IDs, experiment IDs, and bucket structures in the monitoring dummy data with the real schema found in `../config/`.
-- Do not edit files inside `dist/` manually; make all source edits inside `src/`.

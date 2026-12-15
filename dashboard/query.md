@@ -108,3 +108,65 @@ When the user asks for a query:
 1. Provide clean, well-formatted GoogleSQL inside a single ```sql``` code block.
 2. Briefly note any assumptions made (e.g., whether `e.visibility = TRUE` was filtered, or how `UNNEST` was handled).
 3. Keep explanations concise.
+
+## Single Daily Extraction Query 
+The idea is to group events by:
+- Date and hour
+- Unique visitor
+- Experiment
+- Model
+- Placement
+- Channel
+Then calculate the number of impressions and clicks for each combination.
+
+```sql
+WITH event_data AS (
+  SELECT
+    DATETIME_TRUNC(
+      DATETIME(r.window_start, 'Asia/Jakarta'),
+      HOUR
+    ) AS hour_wib,
+    r.unique_visitor AS visitor_id,
+    e.abtest.experiment_id AS experiment_id,
+    e.abtest.variant_id AS variant_id,
+    r.kanal.id AS channel_id,
+    REGEXP_REPLACE(
+      LOWER(SPLIT(e.spm, '$##$')[SAFE_OFFSET(2)]),
+      r'_[0-9]+$',
+      ''
+    ) AS placement,
+    LOWER(e.name) AS event_name
+  FROM
+    `detikcom-179007.detik_impression_analytic.impression_raw` AS r
+  CROSS JOIN UNNEST(r.events) AS e
+  WHERE r.window_start >= TIMESTAMP(
+          '2026-12-03 00:00:00',
+          'Asia/Jakarta'
+        )
+    AND r.window_start < TIMESTAMP(
+          '2026-12-04 00:00:00',
+          'Asia/Jakarta'
+        )
+    AND e.abtest.experiment_id IS NOT NULL
+    AND e.abtest.variant_id IS NOT NULL
+    AND LOWER(e.name) IN ('show', 'click')
+)
+SELECT
+  DATE(hour_wib) AS event_date,
+  EXTRACT(HOUR FROM hour_wib) AS event_hour,
+  visitor_id,
+  experiment_id,
+  variant_id,
+  channel_id,
+  placement,
+  COUNTIF(event_name = 'show') AS impressions,
+  COUNTIF(event_name = 'click') AS click_events
+FROM event_data
+GROUP BY
+  hour_wib,
+  visitor_id,
+  experiment_id,
+  variant_id,
+  channel_id,
+  placement;
+```
