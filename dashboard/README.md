@@ -18,7 +18,7 @@ Run these commands from this directory. Open http://localhost:3000. `npm start` 
 | `/` | List, filter, create, duplicate and export experiments |
 | `/configuration/:name` | Edit an experiment or temporary draft by name |
 | `/simulation/:name` | Inspect deterministic assignment, simulate distribution or check repeatability using the CDN SDK |
-| `/monitoring` | Compare recommendation exposure and engagement using mock data |
+| `/monitoring` | Compare recommendation exposure and engagement using the workbook aggregate by default |
 
 ## Configuration lifecycle
 
@@ -29,7 +29,7 @@ Run these commands from this directory. Open http://localhost:3000. `npm start` 
 
 ## Monitoring
 
-The experiment and date filters apply to the report. The preview offers 7 or 14 days ending on November 26, 2026. The engagement tab has a placement selector and daily/hourly CTR in WIB. Trend charts use Chart.js and include a table of values.
+The experiment and date filters apply to the report. The workbook preview shows 9 December 2026 WIB. To view the 7-day or 14-day mock report, open `/monitoring?source=mock`. The engagement tab has a placement selector and daily/hourly CTR in WIB. Trend charts use Chart.js and include a table of values.
 
 | Tab | Metrics |
 |---|---|
@@ -37,6 +37,6 @@ The experiment and date filters apply to the report. The preview offers 7 or 14 
 | Bucketing & Config Health | Configured weights versus observed exposure, expected exposed users and daily exposure share |
 | User Engagement & Media Impact | Model comparison by placement and recommendation CTR trends |
 
-[monitoringService.js](src/js/services/monitoringService.js) provides the mock report. The API provider is a stub. [The query guide](query.md) maps the SQL to the tabs and documents offline validation in Excel. CDN publishing automation and live monitoring integration are future work.
+[monitoringService.js](src/js/services/monitoringService.js) provides the workbook and mock reports. The API provider is a stub. [The query guide](query.md) maps the SQL to the tabs and documents offline validation in Excel. CDN publishing automation and live monitoring integration are future work.
 
-For the local workbook-backed preview and instructions for switching to Elasticsearch, see the [monitoring JSON handoff](monitoring-json-handoff.md).
+For the workbook-backed preview and instructions for switching to Elasticsearch, see the [monitoring JSON handoff](monitoring-json-handoff.md).

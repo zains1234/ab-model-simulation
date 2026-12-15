@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const DATA_SOURCE = new URLSearchParams(window.location.search).get("source") === "json" ? "json" : "mock";
+  const DATA_SOURCE = new URLSearchParams(window.location.search).get("source") === "mock" ? "mock" : "json";
 
   const mockExperiment = {
     id: "recommendation_detikcom_001",
@@ -101,8 +101,8 @@
 
   let previewRequest;
   function loadPreview() {
-    previewRequest ??= fetch("/api/monitoring/preview").then((response) => {
-      if (!response.ok) throw new Error("Local workbook preview is unavailable.");
+    previewRequest ??= fetch("/monitoring-preview.json").then((response) => {
+      if (!response.ok) throw new Error("Workbook preview is unavailable.");
       return response.json();
     });
     return previewRequest;

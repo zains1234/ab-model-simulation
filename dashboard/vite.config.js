@@ -93,7 +93,12 @@ function minifyStaticFiles() {
         'copy'
       );
 
-      console.log('Dashboard CSS and JS minified successfully.');
+      await fs.copyFile(
+        resolve(PROJECT_ROOT, 'monitoring-preview.json'),
+        resolve(DIST_ROOT, 'monitoring-preview.json')
+      );
+
+      console.log('Dashboard assets and aggregate monitoring preview prepared.');
     }
   };
 }
