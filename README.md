@@ -1,64 +1,20 @@
-# Recommendation Experiment Platform — Phase 1 MVP
+# Model Assignment Dashboard
 
-Database-free implementation.
+The dashboard generates versioned experiment configuration for deterministic model assignment and previews recommendation performance.
 
-## Flow
-Dashboard → versioned JSON → CDN/object storage → generic SDK → stable GTM → `window.dsrec`.
+## Getting started
 
-## Files
-- `dashboard/index.html`: experiment management prototype using localStorage; export manifest/config JSON.
-- `sdk/analytic-model-sdk.js`: generic runtime engine.
-- `config/production/index.json`: manifest.
-- `config/production/base.json`: static/base configuration.
-- `config/production/experiments/.../v1.json`: example experiment.
-- `gtm/stable-tag.html`: stable GTM tag.
-- `tests/`: browser tests.
+- [Operations and deployment guide](PROJECT-OPERATIONS.md) covers the project flow, server setup, deployment, and security checks.
+- [Dashboard setup and usage](dashboard/README.md) covers local development, Vercel builds, the browser workspace, and manual ZIP export.
+- [Dashboard documentation index](dashboard/AGENTS.md#documentation) links to the experiment schema, BigQuery extraction, Excel reconciliation, and Elasticsearch handoff.
+- [Repository instructions](AGENTS.md) describe the project layout, telemetry attribution, and workflow rules.
 
-## Run
-From the project root:
-`python3 -m http.server 8080`
+## How configuration reaches the page
 
-Open `/dashboard/` and `/tests/`.
+1. The dashboard exports an active experiment manifest (schema v3) and versioned experiment files (schema v2).
+2. The configuration is published manually to the CDN. The [production manifest](config/production/index.json) shows the current repository example.
+3. The [GTM bootstrap](gtm/stable-tag.html) initializes the [SDK](sdk/analytic-model-sdk.js) with the visitor ID, manifest URL, and targeting context.
+4. The SDK matches the context and hashes the experiment ID and visitor ID to assign a bucket. Model ordering determines the bucket ranges. Duplicate event keys among matching active experiments are treated as conflicts.
+5. The SDK exposes resolved event configuration in `window.experimentAssignments` and event-level assignment metadata in `window.dsrecExperiments`.
 
-## Runtime rules
-- Target matching is exact AND.
-- Active conflicts on the same recommendation key are rejected.
-- Assignment input is `experimentId:userId`.
-- SHA-256 → first 8 hex chars → modulo 100.
-- Percentages map bucket 0–99.
-- Missing/unresolved user IDs do not receive random assignments.
-- `window.dsrec` remains an object per recommendation key.
-- Unaffected keys come from base configuration.
-- Historical config versions are intended to be immutable.
-- No database is required by runtime.
-
-## Later database phase
-A backend/database can later provide authentication, multi-user editing, approvals and audit history. It does not need to change the deterministic assignment algorithm or frontend `window.dsrec` contract.
-
-## Configuration hierarchy (v2)
-
-The dashboard separates experiment-level model assignment from recommendation URLs:
-
-```text
-Experiment
-├── Targeting
-├── Models
-│   ├── modelA -> percentage
-│   ├── modelB -> percentage
-│   └── ...
-└── Recommendations
-    ├── newsfeed
-    │   ├── modelA -> URL
-    │   └── modelB -> URL
-    └── detail
-        ├── modelA -> URL
-        └── modelB -> URL
-```
-
-Models are the single source of truth for model names and percentages. Adding or removing a model automatically changes the model rows under every recommendation. The recommendation section only stores the URL/configuration for each model.
-
-### SDK / GTM compatibility
-
-The stable GTM tag does not need to change. It still loads the SDK and passes user ID, runtime context, and the manifest URL. The SDK is updated to understand configuration schema v2 and select one experiment-level model bucket for all experiment-controlled recommendation keys.
-
-The published CDN manifest and experiment artifacts must use schema version 2. Existing schema-v1 artifacts should be republished/migrated before using SDK v1.1.0.
+The configuration and assignment path uses versioned JSON. Monitoring currently reads a temporary workbook aggregate, with a mock preview available and an Elasticsearch integration planned. See the [monitoring handoff](dashboard/monitoring-json-preview-and-elasticsearch-handoff.md).
