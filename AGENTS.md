@@ -12,11 +12,11 @@ This monorepo manages deterministic user model assignment (hashing & bucketing) 
 
 ## Start here
 
-- [Dashboard instructions](dashboard/AGENTS.md) and [dashboard README](dashboard/README.md) cover the browser workspace, manual CDN export, local development, and the mock monitoring adapter.
-- [Monitoring queries and CSV workflow](dashboard/query.md) cover BigQuery validation, all dashboard metrics, and offline analysis in Excel.
-- [Dashboard fallback configuration](dashboard/hotfix-unassigned-configuration.md) and [SDK fallback routing](sdk/hotfix-unassigned-routing.md) document the implemented unassigned behavior and rollout checks.
+- [Dashboard instructions](dashboard/AGENTS.md) and [dashboard README](dashboard/README.md) cover the browser workspace, manual CDN export, local development, and monitoring data sources.
+- [Monitoring queries and CSV workflow](dashboard/monitoring-bigquery-extraction.md) cover BigQuery validation, all dashboard metrics, and offline analysis in Excel.
+- [Experiment configuration schema and validation](dashboard/experiment-config-schema-and-validation.md) documents generated fields and fallback configuration. [SDK source](sdk/analytic-model-sdk.js) implements assignment and fallback routing.
 
-The repository sample manifest uses schema v3 and points to experiment schema v2 for `recommendation_detikcom_001` (Rekomendasi v1.3). Its model weights are 60/40. The dashboard serves a mock monitoring preview. Live BigQuery validation, an analytics backend and automated CDN publishing are future work.
+The repository sample manifest uses schema v3 and points to experiment schema v2 for `recommendation_detikcom_001` (Rekomendasi v1.3). Its model weights are 60/40. The dashboard serves a workbook-backed monitoring preview and offers mock data on request. Live BigQuery validation, an analytics backend and automated CDN publishing are future work.
 
 ## Impression Attribution
 The SDK exposes resolved event configuration in `window.experimentAssignments` and assignment metadata in `window.dsrecExperiments`. The impression tag reads attribution from the rendered element. Verify that the page rendering the recommendation carries these values through to the DOM.
@@ -26,7 +26,7 @@ The SDK exposes resolved event configuration in `window.experimentAssignments` a
 | `experiment_name` | `dtr-sec` | `abt.exp` |
 | `tracking_rec` | `dtr-src` | `abt.var` and `evt.src` |
 
-The tag includes `abt` only when both attributes have values. For unassigned traffic, verify the rendered fallback tracking code and the collected payload. The SDK's `variantId` alone does not set `abt.var`. Check how the analytics pipeline maps these values to the BigQuery fields in `dashboard/query.md` before choosing query filters.
+The tag includes `abt` only when both attributes have values. For unassigned traffic, verify the rendered fallback tracking code and the collected payload. The SDK's `variantId` alone does not set `abt.var`. Check how the analytics pipeline maps these values to the BigQuery fields in `dashboard/monitoring-bigquery-extraction.md` before choosing query filters.
 
 ## Global Workflow & Coding Rules
 - **Inspect First:** Always read existing files across relevant folders (such as `config/` for schema consistency and `dashboard/src/` for existing patterns) before making changes or suggestions.
