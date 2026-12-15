@@ -13,6 +13,9 @@
   gap: 16px;
 }
 .monitoring-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 520px; }
+.monitoring-custom-range { grid-column: 1 / -1; }
+.monitoring-custom-range:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.monitoring-custom-range p { grid-column: 1 / -1; margin: 0; }
 .monitoring-context { margin: 12px 0 4px; line-height: 1.6; }
 #monitoring-period { margin: 0 0 18px; }
 .monitoring-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }

@@ -4,11 +4,18 @@
 - **Core Purpose:** A web dashboard that generates configuration files for Tag Manager to split users across different models in a media company (e.g., ensuring a specific user consistently gets assigned to the same model).
 - **Splitting Logic:** Uses deterministic hashing and bucketing so returning users stay consistently assigned to their assigned model bucket.
 
+## Application boundaries
+
+- `src/` contains the frontend. Browser data services live under `src/js/services/`.
+- `server.js` is the Express entry point. Node-only Elasticsearch and environment modules live under `server/`.
+- Vite uses the server-side environment loader to select a monitoring source at build time. Keep server connection settings out of frontend assets.
+
 ## Documentation
 
 | Topic | Guide |
 |---|---|
 | Setup, routes, saves and ZIP export | [Dashboard README](README.md) |
+| Frontend, backend and deployment file map | [Frontend and backend structure](frontend-backend-structure.md) |
 | Experiment and manifest fields, uniqueness, and editor checks | [Experiment config schema and validation](experiment-config-schema-and-validation.md) |
 | Source schema, query rules, and daily extraction | [Monitoring BigQuery extraction](monitoring-bigquery-extraction.md) |
 | Workbook fields and first-import totals | [Monitoring Excel reconciliation](monitoring-excel-reconciliation.md) |

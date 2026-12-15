@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="monitoring-source" content="json">
   <title>Monitoring — ABTEST</title>
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/layout.css">
@@ -30,10 +31,21 @@
       </label>
       <label class="input-container">Date range
         <select id="monitoring-range" disabled>
+          <option value="1">1 day</option>
           <option value="7">Last 7 days</option>
-          <option value="14">Last 14 days</option>
+          <option value="31">Last 31 days</option>
+          <option value="custom">Custom dates</option>
         </select>
       </label>
+      <div id="monitoring-custom-range" class="monitoring-custom-range" hidden>
+        <label class="input-container">Start date (WIB)
+          <input type="date" id="monitoring-start-date" aria-describedby="monitoring-range-hint">
+        </label>
+        <label class="input-container">End date (WIB)
+          <input type="date" id="monitoring-end-date" aria-describedby="monitoring-range-hint">
+        </label>
+        <p id="monitoring-range-hint" class="muted">Select up to 31 calendar days, including both dates.</p>
+      </div>
     </div>
     <p id="monitoring-context" class="monitoring-context muted"></p>
     <p id="monitoring-period" class="muted" role="status"></p>

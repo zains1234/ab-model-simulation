@@ -6,7 +6,9 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js",
+    "dev": "node --watch server.js development",
+    "start:prod": "node server.js production",
+    "build:dev": "vite build --mode development",
     "build": "vite build",
     "preview": "vite preview"
   },

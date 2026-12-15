@@ -5,6 +5,11 @@
   const counts = new Intl.NumberFormat("en-US");
   const dates = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const element = (id) => document.getElementById(id);
+  const dayMilliseconds = 86400000;
+  const jakartaCalendar = new Intl.DateTimeFormat("en", {
+    year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Jakarta"
+  });
+  const periodDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
   const ctrDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Jakarta" });
   const ctrHour = new Intl.DateTimeFormat("en-GB", {
     day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Jakarta"
@@ -180,11 +185,9 @@
   }
 
   function renderReport(report, variants, label) {
-    const { experiment, period, provenance, summary, bucketing, engagement } = report;
+    const { experiment, provenance, summary, bucketing, engagement } = report;
     element("monitoring-provenance").textContent = provenance;
     element("monitoring-context").textContent = [experiment.status, ...Object.values(experiment.target)].join(" · ");
-    const periodDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
-    element("monitoring-period").textContent = periodDate.formatRange(new Date(period.startDate), new Date(period.endDate));
     renderSummary(summary, experiment.baseline, label);
     renderAllocation(bucketing.allocation, label);
     const allocationPoints = bucketing.dailyShare;
@@ -194,13 +197,17 @@
     renderCtrTrend(engagement, variants);
   }
 
-  function setState(state, message = "") {
+  function setState(state, message = "", period = null) {
     const ready = state === "ready";
     element("monitoring-results").hidden = !ready;
     element("monitoring-results").setAttribute("aria-busy", String(state === "loading"));
     element("monitoring-provenance").hidden = !ready;
     element("monitoring-context").hidden = !ready;
-    element("monitoring-period").hidden = !ready;
+    const periodLabel = element("monitoring-period");
+    periodLabel.hidden = !period;
+    periodLabel.textContent = period
+      ? `${periodDate.formatRange(new Date(period.startDate), new Date(period.endDate))} (WIB)`
+      : "";
     element("monitoring-status").textContent = state === "error" ? "" : message;
     element("monitoring-error").textContent = state === "error" ? message : "";
   }
@@ -210,15 +217,20 @@
     destroyTrend();
     trendConfigs.clear();
     currentReport = undefined;
-    setState("loading", "Loading monitoring data…");
+    const period = selectedPeriod();
+    if (!period) {
+      setState("error", "Choose a valid start and end date, up to 31 calendar days.");
+      return;
+    }
+    setState("loading", "Loading monitoring data…", period);
     const experiment = experiments[Number(element("monitoring-experiment").value)];
     try {
       const report = await window.MonitoringService.getMonitoring({
-        experimentId: experiment.id, version: experiment.version, days: Number(element("monitoring-range").value)
+        experimentName: experiment.name, version: experiment.version, ...period
       });
       if (id !== request) return;
       if (!report) {
-        setState("empty", "No monitoring data for this selection.");
+        setState("empty", "No monitoring data for this date range.", period);
         return;
       }
       const variants = report.experiment.models.map((model, index) => ({ ...model, color: colors[index % colors.length] }));
@@ -230,10 +242,10 @@
       if (report.experiment.eventKeys.includes(selected)) placement.value = selected;
       renderReport(report, variants, label);
       currentReport = { engagement: report.engagement, variants, label };
-      setState("ready");
+      setState("ready", "", period);
       mountVisibleTrend();
     } catch {
-      if (id === request) setState("error", "Unable to load monitoring data for this selection.");
+      if (id === request) setState("error", "Unable to load monitoring data for this selection.", period);
     }
   }
 
@@ -265,14 +277,31 @@
     });
   });
 
-  function updateRanges() {
-    const range = element("monitoring-range");
-    const previous = range.value;
-    const experiment = experiments[Number(element("monitoring-experiment").value)];
-    const days = experiment.availableDays ?? [7, 14];
-    range.replaceChildren(...days.map((length) =>
-      new Option(length === 1 ? "1 day" : `Last ${length} days`, String(length))));
-    if (days.includes(Number(previous))) range.value = previous;
+  function presetPeriod(days) {
+    const parts = Object.fromEntries(jakartaCalendar.formatToParts(new Date()).map(({ type, value }) => [type, value]));
+    const endDate = `${parts.year}-${parts.month}-${parts.day}`;
+    const startDate = new Date(Date.parse(endDate) - (days - 1) * dayMilliseconds).toISOString().slice(0, 10);
+    return { startDate, endDate };
+  }
+
+  function selectedPeriod() {
+    const range = element("monitoring-range").value;
+    if (range !== "custom") return presetPeriod(Number(range));
+
+    const startDate = element("monitoring-start-date").value;
+    const endDate = element("monitoring-end-date").value;
+    if (!window.MonitoringService.isValidPeriod({ startDate, endDate })) return null;
+    return { startDate, endDate };
+  }
+
+  function updateRangeInputs() {
+    const custom = element("monitoring-range").value === "custom";
+    element("monitoring-custom-range").hidden = !custom;
+    if (custom && !element("monitoring-start-date").value && !element("monitoring-end-date").value) {
+      const { startDate, endDate } = presetPeriod(1);
+      element("monitoring-start-date").value = startDate;
+      element("monitoring-end-date").value = endDate;
+    }
   }
 
   async function init() {
@@ -286,13 +315,14 @@
       element("monitoring-experiment").replaceChildren(...experiments.map((experiment, index) =>
         new Option(`${experiment.name} · v${experiment.version}`, String(index))));
       element("monitoring-experiment").disabled = false;
-      updateRanges();
       element("monitoring-range").disabled = false;
-      element("monitoring-experiment").addEventListener("change", () => {
-        updateRanges();
+      element("monitoring-experiment").addEventListener("change", refresh);
+      element("monitoring-range").addEventListener("change", () => {
+        updateRangeInputs();
         refresh();
       });
-      element("monitoring-range").addEventListener("change", refresh);
+      element("monitoring-start-date").addEventListener("change", refresh);
+      element("monitoring-end-date").addEventListener("change", refresh);
       element("monitoring-placement").addEventListener("change", () => {
         if (!currentReport) return;
         renderPlacements(currentReport.engagement, currentReport.label);

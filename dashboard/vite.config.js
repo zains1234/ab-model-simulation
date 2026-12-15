@@ -4,6 +4,7 @@ const fs = require('fs/promises');
 const { minify } = require('terser');
 const postcss = require('postcss');
 const cssnano = require('cssnano');
+const { monitoringEnvironment, renderMonitoringSource } = require('./server/monitoring-environment');
 
 const PROJECT_ROOT = __dirname;
 const PAGES_ROOT = resolve(PROJECT_ROOT, 'src/pages');
@@ -103,26 +104,35 @@ function minifyStaticFiles() {
   };
 }
 
-module.exports = defineConfig({
-  root: PAGES_ROOT,
+module.exports = defineConfig(({ mode }) => {
+  const { source } = monitoringEnvironment(process.env.APP_ENV || mode);
+  return {
+    root: PAGES_ROOT,
 
-  publicDir: resolve(PROJECT_ROOT, 'public'),
+    publicDir: resolve(PROJECT_ROOT, 'public'),
 
-  plugins: [
-    minifyStaticFiles()
-  ],
+    plugins: [
+      {
+        name: 'monitoring-source',
+        transformIndexHtml(html) {
+          return renderMonitoringSource(html, source);
+        }
+      },
+      minifyStaticFiles()
+    ],
 
-  build: {
-    outDir: resolve(PROJECT_ROOT, 'dist'),
-    emptyOutDir: true,
+    build: {
+      outDir: resolve(PROJECT_ROOT, 'dist'),
+      emptyOutDir: true,
 
-    rollupOptions: {
-      input: {
-        index: resolve(PAGES_ROOT, 'index.html'),
-        configuration: resolve(PAGES_ROOT, 'configuration.html'),
-        simulation: resolve(PAGES_ROOT, 'simulation.html'),
-        monitoring: resolve(PAGES_ROOT, 'monitoring.html')
+      rollupOptions: {
+        input: {
+          index: resolve(PAGES_ROOT, 'index.html'),
+          configuration: resolve(PAGES_ROOT, 'configuration.html'),
+          simulation: resolve(PAGES_ROOT, 'simulation.html'),
+          monitoring: resolve(PAGES_ROOT, 'monitoring.html')
+        }
       }
     }
-  }
+  };
 });

@@ -1,7 +1,9 @@
 (function () {
   "use strict";
 
-  const DATA_SOURCE = new URLSearchParams(window.location.search).get("source") === "mock" ? "mock" : "json";
+  const requestedSource = new URLSearchParams(window.location.search).get("source");
+  const configuredSource = document.querySelector('meta[name="monitoring-source"]')?.content ?? "json";
+  const DATA_SOURCE = ["json", "es", "mock"].includes(requestedSource) ? requestedSource : configuredSource;
 
   const mockExperiment = {
     id: "recommendation_detikcom_001",
@@ -64,17 +66,28 @@
     });
   }
 
+  function isValidPeriod({ startDate, endDate }) {
+    if (![startDate, endDate].every((date) => typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date))) return false;
+    const start = Date.parse(startDate);
+    const end = Date.parse(endDate);
+    return Number.isFinite(start) && Number.isFinite(end)
+      && new Date(start).toISOString().slice(0, 10) === startDate
+      && new Date(end).toISOString().slice(0, 10) === endDate
+      && end >= start && end - start < 31 * millisecondsPerDay;
+  }
+
   /** @type {MonitoringProvider} */
   const mockProvider = {
     label: "Mock data preview",
     async listExperiments() {
       return [mockExperiment];
     },
-    async getCounts({ experimentId, version, days }) {
-      if (experimentId !== mockExperiment.id || version !== mockExperiment.version || days > sampleDays.length) {
+    async getCounts({ experimentName, version, startDate, endDate }) {
+      if (experimentName !== mockExperiment.name || version !== mockExperiment.version) {
         return null;
       }
-      const daily = sampleDays.slice(-days);
+      const daily = sampleDays.filter(({ date }) => date >= startDate && date <= endDate);
+      if (daily[0]?.date !== startDate || daily.at(-1)?.date !== endDate) return null;
       const placements = mockExperiment.eventKeys.flatMap((eventKey) => mockExperiment.models.map(({ name }) => {
         const rows = daily.flatMap((day) => day.placements.filter((row) => row.eventKey === eventKey && row.model === name));
         return {
@@ -112,30 +125,42 @@
   const jsonProvider = {
     label: "Workbook aggregate · configuration version assumed",
     async listExperiments() {
-      const { experiment, counts } = await loadPreview();
-      return [{ ...experiment, availableDays: [counts.daily.length] }];
+      const { experiment } = await loadPreview();
+      return [experiment];
     },
-    async getCounts({ experimentId, version, days }) {
+    async getCounts({ experimentName, version, startDate, endDate }) {
       const { experiment, counts } = await loadPreview();
-      return experiment.id === experimentId && experiment.version === version && counts.daily.length === days
+      return experiment.name === experimentName && experiment.version === version
+        && counts.period.startDate === startDate && counts.period.endDate === endDate
         ? counts
         : null;
     }
   };
 
+  async function fetchMonitoring(path) {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error("Elasticsearch monitoring data is unavailable.");
+    return response.json();
+  }
+
+  let experimentRequest;
   /** @type {MonitoringProvider} */
   const apiProvider = {
-    label: "Analytics data",
-    async listExperiments() {
-      throw new Error("Monitoring analytics experiment endpoint is not configured.");
+    label: "Elasticsearch",
+    listExperiments() {
+      experimentRequest ??= fetchMonitoring("/api/monitoring/experiments").catch((error) => {
+        experimentRequest = undefined;
+        throw error;
+      });
+      return experimentRequest;
     },
-    async getCounts() {
-      // Normalize the analytics response into MonitoringCounts here.
-      throw new Error("Monitoring analytics metrics endpoint is not configured.");
+    async getCounts({ experimentName, version, startDate, endDate }) {
+      const query = new URLSearchParams({ experimentName, version, startDate, endDate });
+      return fetchMonitoring(`/api/monitoring/counts?${query}`);
     }
   };
 
-  const provider = { mock: mockProvider, json: jsonProvider, api: apiProvider }[DATA_SOURCE];
+  const provider = { mock: mockProvider, json: jsonProvider, es: apiProvider }[DATA_SOURCE];
 
   /**
    * @typedef {Object} MonitoringExperiment
@@ -147,9 +172,8 @@
    * @property {{name: string, weight: number}[]} models Ordered configuration weights in percent.
    * @property {string[]} eventKeys Experiment placements eligible for variant comparison.
    * @property {{model: string, label: string}|null} baseline
-   * @property {number[]} [availableDays] Published trailing window lengths. Defaults to 7 and 14.
    *
-   * @typedef {{experimentId: string, version: string, days: number}} MonitoringQuery
+   * @typedef {{experimentName: string, version: string, startDate: string, endDate: string}} MonitoringQuery
    * @typedef {{startDate: string, endDate: string}} MonitoringPeriod Inclusive ISO calendar dates.
    * @typedef {{numerator: number, denominator: number, value: number|null}} MonitoringRate
    * Rates are percentages unless stated otherwise. A zero denominator yields null.
@@ -277,16 +301,16 @@
   }
 
   /**
-   * @param {MonitoringQuery} query Trailing whole days for the selected version.
+   * @param {MonitoringQuery} query Inclusive Jakarta calendar dates for the selected version.
    * @returns {Promise<MonitoringReport|null>} Null means no observations, request failures reject.
    */
   async function getMonitoring(query) {
-    if (!Number.isInteger(query.days) || query.days < 1) throw new RangeError("Invalid monitoring date range.");
+    if (!isValidPeriod(query)) throw new RangeError("Invalid monitoring date range.");
     const experiments = await provider.listExperiments();
-    const experiment = experiments.find(({ id, version }) => id === query.experimentId && version === query.version);
+    const experiment = experiments.find(({ name, version }) => name === query.experimentName && version === query.version);
     if (!experiment) return null;
     const counts = await provider.getCounts(query);
-    if (!counts || (!counts.exposedUsers && !counts.models.some((row) => row.impressions || row.clicks))) return null;
+    if (!counts) return null;
     const bucketing = getBucketing(experiment, counts);
     return structuredClone({
       experiment, period: counts.period, provenance: provider.label,
@@ -295,5 +319,5 @@
     });
   }
 
-  window.MonitoringService = { listExperiments, getMonitoring };
+  window.MonitoringService = { listExperiments, getMonitoring, isValidPeriod };
 })();

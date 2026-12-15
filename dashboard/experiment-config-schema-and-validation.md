@@ -55,4 +55,4 @@ The SDK uses integer buckets 0–99 and selects the first model whose cumulative
 - **Export** serializes the active workspace and strips temporary workspace metadata. It does not rerun the full Configuration validator. Review duplicate IDs, active event-key conflicts, and model tracking codes before publishing.
 - **SDK load** checks schema versions, model allocations, and routing fields. It detects event-key conflicts between matching experiments at runtime. These checks are separate from editor validation.
 
-Implementation references include the [dashboard validator and exporter](src/js/legacy-core.js), [Configuration save controller](src/js/pages/configuration.js), [browser workspace](src/js/services/api-service.js), and [SDK validator](../sdk/analytic-model-sdk.js).
+Implementation references include the [dashboard validator and exporter](src/js/legacy-core.js), [Configuration save controller](src/js/pages/configuration.js), [browser workspace](src/js/services/temp-workspace-service.js), and [SDK validator](../sdk/analytic-model-sdk.js).

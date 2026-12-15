@@ -1,7 +1,7 @@
 # Monitoring BigQuery extraction
 
 ## Purpose
-Stores SQL query specifications and BigQuery queries used to power metrics and experiment/variant comparisons in the Model Assignment Dashboard (`src/js/services/api-service.js` and `src/js/services/monitoringService.js`), aligned with the `impression_raw` schema and guardrails in root `AGENTS.md`.
+Stores SQL query specifications and BigQuery queries used to power metrics and experiment/variant comparisons in the Model Assignment Dashboard (`src/js/services/monitoringService.js`), aligned with the `impression_raw` schema and guardrails in root `AGENTS.md`.
 
 ## Rules for Dashboard Queries
 - Always include a `window_start` partition filter (`require_partition_filter=true`), defaulting to `WHERE TIMESTAMP_TRUNC(window_start, HOUR) = TIMESTAMP("2026-12-03T16:00:00")` unless another range is specified.
