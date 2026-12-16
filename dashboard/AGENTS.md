@@ -14,6 +14,7 @@
 
 | Topic | Guide |
 |---|---|
+| Beginner walkthrough, function map and variable index | [Dashboard flow and code reference](dashboard-flow-and-code-reference.md) |
 | Setup, routes, saves and ZIP export | [Dashboard README](README.md) |
 | Frontend, backend and deployment file map | [Frontend and backend structure](frontend-backend-structure.md) |
 | Experiment and manifest fields, uniqueness, and editor checks | [Experiment config schema and validation](experiment-config-schema-and-validation.md) |

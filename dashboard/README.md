@@ -2,6 +2,8 @@
 
 The dashboard manages experiment configuration and provides a monitoring preview. It uses Express for local serving and vanilla JavaScript in the browser. See the [frontend and backend structure guide](frontend-backend-structure.md) for a walkthrough of the code.
 
+Read the [dashboard flow and code reference](dashboard-flow-and-code-reference.md) to follow the application from setup through publishing and monitoring.
+
 ## Getting started
 
 Run the commands in this guide from the `dashboard/` directory. Use Node.js 22 or newer with npm. The CSV converter also needs Python 3.

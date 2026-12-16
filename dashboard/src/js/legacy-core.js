@@ -99,21 +99,21 @@
         projectSelect.value=projects.includes(previousProject)?previousProject:"";
         let filtered=experiments.filter(exp=>{
           const statusOk=homeStatus==="all" ? (archiveFilter==="show" || exp.status!=="archived") : exp.status===homeStatus;
-          const archiveOk=homeStatus==="all" && archiveFilter==="hide" ? exp.status!=="archived" : true;
           const queryOk=!search_exp || (String(exp.id)+" "+String(exp.name)).toLowerCase().includes(search_exp);
           const projectOk=!projectSelect.value || (exp.target||{}).project===projectSelect.value;
-          return statusOk && archiveOk && queryOk && projectOk;
+          return statusOk && queryOk && projectOk;
         });
         if (selectedPreviewName && !filtered.some(exp => exp.name === selectedPreviewName)) {
           selectedPreviewName = null;
         }
         const totalPages=Math.max(1,Math.ceil(filtered.length/pageSize)); currentPage=Math.min(currentPage,totalPages);
         const visible=filtered.slice((currentPage-1)*pageSize,currentPage*pageSize);
-        document.getElementById("experiment_rows").innerHTML=visible.map(exp=>{
+        const experimentRows = document.getElementById("experiment_rows");
+        experimentRows.innerHTML=visible.map(exp=>{
           const target=exp.target||{}; const audience=[target.project,target.environment].filter(Boolean).join(" / "); const detail=[target.platform,target.feature].filter(Boolean).join(" · ");
-          return `<tr data-id="${escapeHtml(exp.id)}" class="${selectedPreviewName===exp.name?'selected':''}"><td class="check-cell"><input class="experiment-check" type="checkbox" aria-label="Show ${escapeHtml(exp.name)} in current configuration" ${selectedPreviewName===exp.name?'checked':''} onclick="event.stopPropagation()" onchange="selectPreview('${escapeHtml(exp.name)}', this.checked)"></td><td><b>${escapeHtml(exp.name)}</b><div class="muted">${escapeHtml(exp.id)}</div></td><td><span class="status ${escapeHtml(exp.status)}">${escapeHtml(exp.status[0].toUpperCase()+exp.status.slice(1))}</span>${exp.__workspaceSource === "temp" ? '<span class="status temp">TEMP</span>' : ''}</td><td>${escapeHtml(audience||"—")}<div class="muted">${escapeHtml(detail)}</div></td><td>v${escapeHtml(exp.version||"1.0")}</td><td> <div class="row-actions">
+          return `<tr data-id="${escapeHtml(exp.id)}" data-experiment-name="${escapeHtml(exp.name)}" class="${selectedPreviewName===exp.name?'selected':''}"><td class="check-cell"><input class="experiment-check" type="checkbox" aria-label="Show ${escapeHtml(exp.name)} in current configuration" ${selectedPreviewName===exp.name?'checked':''}></td><td><b>${escapeHtml(exp.name)}</b><div class="muted">${escapeHtml(exp.id)}</div></td><td><span class="status ${escapeHtml(exp.status)}">${escapeHtml(exp.status[0].toUpperCase()+exp.status.slice(1))}</span>${exp.__workspaceSource === "temp" ? '<span class="status temp">TEMP</span>' : ''}</td><td>${escapeHtml(audience||"—")}<div class="muted">${escapeHtml(detail)}</div></td><td>v${escapeHtml(exp.version||"1.0")}</td><td> <div class="row-actions">
             <button class="btn action-icon" type="button" title="Open configuration" aria-label="Open configuration"
-              onclick="event.stopPropagation(); openExperiment('${escapeHtml(exp.name)}','configuration')">
+              data-open-experiment="configuration">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M4 7h9M17 7h3M4 17h3M11 17h9"/>
                 <circle cx="15" cy="7" r="2"/>
@@ -121,15 +121,13 @@
               </svg>
             </button>
             <button class="btn action-icon" type="button" title="Duplicate experiment" aria-label="Duplicate experiment"
-              onclick="event.stopPropagation(); duplicateExperiment('${escapeHtml(exp.name)}')">
+              data-duplicate-experiment>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="8" y="8" width="12" height="12" rx="2"/>
                 <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>
               </svg>
             </button>
-            <select class="action-status" aria-label="Change experiment status"
-              onclick="event.stopPropagation()"
-              onchange="event.stopPropagation(); setExperimentStatus('${escapeHtml(exp.name)}', this.value, this)">
+            <select class="action-status" aria-label="Change experiment status">
               <option value="draft" ${exp.status === "draft" ? "selected" : ""}>Draft</option>
               <option value="active" ${exp.status === "active" ? "selected" : ""}>Active</option>
               <option value="paused" ${exp.status === "paused" ? "selected" : ""}>Paused</option>
@@ -138,6 +136,27 @@
             </select>
           </div> </td></tr>`;
         }).join("") || '<tr><td colspan="6" class="empty">No experiments found</td></tr>';
+        experimentRows.querySelectorAll("[data-experiment-name]").forEach((row) => {
+          const name = row.dataset.experimentName;
+          const checkbox = row.querySelector(".experiment-check");
+          checkbox.onclick = (event) => event.stopPropagation();
+          checkbox.onchange = () => selectPreview(name, checkbox.checked);
+          const open = row.querySelector("[data-open-experiment]");
+          open.onclick = (event) => {
+            event.stopPropagation();
+            openExperiment(name, open.dataset.openExperiment);
+          };
+          row.querySelector("[data-duplicate-experiment]").onclick = (event) => {
+            event.stopPropagation();
+            duplicateExperiment(name);
+          };
+          const status = row.querySelector(".action-status");
+          status.onclick = (event) => event.stopPropagation();
+          status.onchange = (event) => {
+            event.stopPropagation();
+            setExperimentStatus(name, status.value, status);
+          };
+        });
         document.getElementById("pagination_info").textContent=filtered.length?`Showing ${(currentPage-1)*pageSize+1}–${Math.min(currentPage*pageSize,filtered.length)} of ${filtered.length} experiments`:"Showing 0 experiments";
         renderCurrentConfigurations(filtered);
       }
@@ -147,22 +166,29 @@
       function renderCurrentConfigurations(list=experiments){
         const selected=selectedPreviewName?list.filter(x=>x.name===selectedPreviewName):list;
         document.getElementById("current_config_sub").textContent=selectedPreviewName?(selected[0]?.name||"Selected experiment"):"Experiment overview";
-        document.getElementById("current_configuration_list").innerHTML=selected.length?selected.map(exp=>{
+        const configurationList = document.getElementById("current_configuration_list");
+        configurationList.innerHTML=selected.length?selected.map(exp=>{
           const target=exp.target||{}, models=exp.models||[], total=models.reduce((s,m)=>s+Number(m.percentage||0),0), remaining=Math.max(0,100-total);
           const allocationScale=total>100?100/total:1;
           const bars=models.map((m,i)=>`<span title="${escapeHtml(m.name)} · ${Number(m.percentage)||0}%" style="width:${Math.max(0,Number(m.percentage)||0)*allocationScale}%;background:${MODEL_COLORS[i%MODEL_COLORS.length]}"></span>`).join("")+(total<=100?`<span style="width:${remaining}%;background:#e5e7eb"></span>`:"");
           const legend=models.map((m,i)=>`<span><i class="dot" style="background:${MODEL_COLORS[i%MODEL_COLORS.length]}"></i>${escapeHtml(m.name)} &nbsp;${Number(m.percentage)||0}%</span>`).join("")+ (remaining>0?`<span><i class="dot" style="background:#e5e7eb"></i>Unassigned &nbsp;${remaining.toFixed(2)}%</span>`:"");
-          return `<article class="config-item ${selectedPreviewName===exp.name?'selected':''}"><div class="config-item-head"><div><h3>${escapeHtml(exp.name)}</h3><div class="muted">${escapeHtml(exp.id)}</div></div><span class="status ${escapeHtml(exp.status)}">${escapeHtml(exp.status)}</span>${exp.__workspaceSource === "temp" ? '<span class="status temp">TEMP</span>' : ''}</div><div class="audience-line">Audience</div><div class="config-meta">${escapeHtml([target.project,target.environment,target.platform,target.feature].filter(Boolean).join(" · ")||"No audience configured")}</div><div class="config-meta">Configuration &nbsp; ${Object.keys(exp.events||{}).length} key · ${models.length} variant values</div><div class="config-meta">Traffic allocation</div><div class="allocation">${bars}</div><div class="legend"><div class="legend-items">${legend}</div></div><div class="config-actions">
-            <button class="btn config-action-btn" type="button" onclick="openExperiment('${escapeHtml(exp.name)}','configuration')" title="Open configuration">
+          return `<article data-experiment-name="${escapeHtml(exp.name)}" class="config-item ${selectedPreviewName===exp.name?'selected':''}"><div class="config-item-head"><div><h3>${escapeHtml(exp.name)}</h3><div class="muted">${escapeHtml(exp.id)}</div></div><span class="status ${escapeHtml(exp.status)}">${escapeHtml(exp.status)}</span>${exp.__workspaceSource === "temp" ? '<span class="status temp">TEMP</span>' : ''}</div><div class="audience-line">Audience</div><div class="config-meta">${escapeHtml([target.project,target.environment,target.platform,target.feature].filter(Boolean).join(" · ")||"No audience configured")}</div><div class="config-meta">Configuration &nbsp; ${Object.keys(exp.events||{}).length} key · ${models.length} variant values</div><div class="config-meta">Traffic allocation</div><div class="allocation">${bars}</div><div class="legend"><div class="legend-items">${legend}</div></div><div class="config-actions">
+            <button class="btn config-action-btn" type="button" data-open-experiment="configuration" title="Open configuration">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 14 4l1.1 2.1 2.3.9 2.2-.5 1.1 1.9-1.2 2 .2 2.5 1.4 1.8-1.1 1.9-2.3-.2-2 1.4-.7 2.2h-2.2l-.8-2.2-2-1.4-2.3.2-1.1-1.9 1.4-1.8.2-2.5-1.2-2 1.1-1.9 2.2.5 2.3-.9L12 3.5Z"/><circle cx="13" cy="12" r="3"/></svg>
               <span>Open configuration</span>
             </button>
-            <button class="btn config-action-btn" type="button" onclick="openExperiment('${escapeHtml(exp.name)}','simulation')" title="Test assignment">
+            <button class="btn config-action-btn" type="button" data-open-experiment="simulation" title="Test assignment">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5.2 8.4A2.4 2.4 0 0 0 6.9 21h10.2a2.4 2.4 0 0 0 2.1-3.6L14 9V3"/><path d="M7.5 15h9"/><circle cx="10" cy="17.5" r=".7"/><circle cx="14.5" cy="13" r=".7"/></svg>
               <span>Test assignment</span>
             </button>
           </div></article>`;
         }).join(""):'<div class="empty">No experiment configuration to display.</div>';
+        configurationList.querySelectorAll("[data-open-experiment]").forEach((button) => {
+          button.onclick = () => openExperiment(
+            button.closest("[data-experiment-name]").dataset.experimentName,
+            button.dataset.openExperiment
+          );
+        });
       }
       const searchInput = document.getElementById("search_exp");
       if (searchInput) searchInput.oninput = () => {currentPage=1;render();};
@@ -208,10 +234,10 @@
       function closeExperiment() { showHome(); }
       function renderExpTarget(exp_target) {
         const box=document.getElementById("experiment_target"); box.innerHTML="";
-        DEFAULT_TARGETS.forEach(key=>addExpTarget(key,exp_target[key]||"",false,true));
-        Object.entries(exp_target).filter(([key])=>!DEFAULT_TARGETS.includes(key)).forEach(([key,value])=>addExpTarget(key,value,true,false));
+        DEFAULT_TARGETS.forEach(key=>addExpTarget(key,exp_target[key]||"",true));
+        Object.entries(exp_target).filter(([key])=>!DEFAULT_TARGETS.includes(key)).forEach(([key,value])=>addExpTarget(key,value));
       }
-      function addExpTarget(key = "", value = "", custom = true, isDefault = false) {
+      function addExpTarget(key = "", value = "", isDefault = false) {
         const exp_target_item=document.createElement("div"); exp_target_item.className="target-row"+(isDefault?" default":"");
         exp_target_item.innerHTML=`<div class="input-container"><label>${isDefault?key[0].toUpperCase()+key.slice(1)+" *":"Target key"}</label><input class="target-key" placeholder="key" value="${escapeHtml(key)}" ${isDefault?'readonly':''}></div><div class="input-container"><label>${isDefault?'Required value':'Target value'}</label><input class="target-value" placeholder="Enter ${escapeHtml(key||'target')} value" value="${escapeHtml(value)}" ${isDefault?'required':''}></div>${isDefault?'<span class="muted">Required</span>':'<button class="btn small" type="button" onclick="this.parentNode.remove()">Remove</button>'}`;
         document.getElementById("experiment_target").appendChild(exp_target_item);
@@ -457,10 +483,11 @@
           <div class="model-meta">
             Used by every experiment event
           </div>
-          <button type="button" onclick="removeModel('${escapeHtml(model_item.name)}')">
+          <button type="button">
             ×
           </button>
         `;
+        model_el.querySelector("button").onclick = () => removeModel(model_item.name);
         return model_el;
       }
       function updateModelTotalPercentage() {
@@ -1653,5 +1680,5 @@
         );
         renderSimulationVisual("consistency",JSON.parse(document.getElementById("simulation_output").textContent));
       }
-      // Page-specific bootstrap loads saved experiments through the Express API.
+      // Page controllers load published CDN experiments and merge browser-local changes.
     
