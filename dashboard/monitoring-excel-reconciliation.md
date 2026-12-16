@@ -4,6 +4,8 @@ This Google Sheets snapshot preserves the supplied tab names and values. Raw dat
 
 ## Raw Data
 
+This sheet feeds the workbook calculations. The [JSON converter](monitoring-report-import.md#convert-daily-csv-folders-into-inbox-json) reads CSV exports of the calculated sheets. Keep Raw Data in the source workbook.
+
 Each row groups events by date, hour, visitor, experiment, variant, channel and placement. Keep `visitor_id` as text when importing the data.
 
 | event_date | event_hour | visitor_id | experiment_id | variant_id | channel_id | placement | impressions | click_events |
@@ -62,7 +64,7 @@ Observed share divides each model's exposed users by the experiment's 235,988 ex
 
 ## Daily & hourly Recommendation CTR
 
-This tab displays CTR as a decimal. For example, 27 clicks from 2,564 impressions gives approximately 1.053%.
+The current CSV export adds a `Placements` column. The converter uses it as `eventKey` to filter hourly CTR by placement. The historical sample below shows the earlier model-level rows. This tab displays CTR as a decimal. For example, 27 clicks from 2,564 impressions gives approximately 1.053%.
 
 | Date & Time | Experiment ID | Model | Impressions | Clicks | CTR |
 | --- | --- | --- | --- | --- | --- |

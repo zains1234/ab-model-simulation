@@ -8,7 +8,7 @@
 
 - `src/` contains the frontend. Browser data services live under `src/js/services/`.
 - `server.js` is the Express entry point. Node-only Elasticsearch and environment modules live under `server/`.
-- Vite uses the server-side environment loader to select a monitoring source at build time. Keep server connection settings out of frontend assets.
+- Express loads the Elasticsearch connection settings from its environment profile. Vite builds the frontend assets. Keep server connection settings out of frontend assets.
 
 ## Documentation
 
@@ -19,7 +19,8 @@
 | Experiment and manifest fields, uniqueness, and editor checks | [Experiment config schema and validation](experiment-config-schema-and-validation.md) |
 | Source schema, query rules, and daily extraction | [Monitoring BigQuery extraction](monitoring-bigquery-extraction.md) |
 | Workbook fields and first-import totals | [Monitoring Excel reconciliation](monitoring-excel-reconciliation.md) |
-| Temporary JSON preview and provider migration | [Monitoring JSON preview and Elasticsearch handoff](monitoring-json-preview-and-elasticsearch-handoff.md) |
+| Worksheet source for each dashboard section | [Monitoring workbook sources](monitoring-workbook-sources.md) |
+| Elasticsearch setup and handoff | [Monitoring Elasticsearch handoff](monitoring-json-preview-and-elasticsearch-handoff.md) |
 | Import, indexing, API access and release checks | [Monitoring Elasticsearch deployment plan](monitoring-elasticsearch-deployment-plan.md) |
 | Private command for importing daily reports | [Monitoring report import](monitoring-report-import.md) |
 
@@ -27,7 +28,7 @@
 1. **Phase 1 (Completed):** Dashboard UI inside `./dashboard/` to generate the Tag Manager config and download the config file manually to push to the CDN.
 2. **Phase 2 (Current Priority - Monitoring Dashboard):**
   - Build a monitoring dashboard inside `./dashboard/` to visualize and compare how each assigned model impacts user metrics.
-  - **Architecture Requirement (Crucial):** Decouple the UI from the data source using a clean service/adapter layer (e.g., a dedicated data service or API abstraction with typed schemas) backed by the workbook aggregate and an optional mock provider. This ensures switching from dummy data to real analytics/API data in the future requires minimal changes and zero UI refactoring.
+  - **Architecture Requirement (Crucial):** Keep the UI decoupled through the monitoring service. Express reads aggregate reports from Elasticsearch.
 3. **Phase 3 (Future Step - Instant CDN Deployment):**
   - Automate CDN deployment so that saving or setting a config to an **active state** pushes it to the CDN instantly.
 

@@ -80,6 +80,17 @@ async function importReport(input, { env, apply = false, request = fetch }) {
   return { status: 'created', id, startDate };
 }
 
+function readReportFile(file) {
+  const stat = statSync(file);
+  if (!stat.isFile() || stat.size > MAX_REPORT_BYTES) throw new Error('Use an aggregate JSON file up to 1 MiB.');
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new Error('The file does not contain valid JSON.');
+    throw error;
+  }
+}
+
 async function main(args) {
   if (args.length === 1 && args[0] === '--help') {
     console.log(USAGE);
@@ -89,15 +100,7 @@ async function main(args) {
   if (!file || file.startsWith('--') || args.length > 2 || (option !== undefined && option !== '--apply')) {
     throw new Error(USAGE);
   }
-  const stat = statSync(file);
-  if (!stat.isFile() || stat.size > MAX_REPORT_BYTES) throw new Error('Use an aggregate JSON file up to 1 MiB.');
-  let report;
-  try {
-    report = JSON.parse(readFileSync(file, 'utf8'));
-  } catch (error) {
-    if (error instanceof SyntaxError) throw new Error('The file does not contain valid JSON.');
-    throw error;
-  }
+  const report = readReportFile(file);
   const result = await importReport(report, { env: importSettings(), apply: option === '--apply' });
   console.log(JSON.stringify(result));
 }
@@ -109,4 +112,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { importReport };
+module.exports = { importReport, importSettings, readReportFile };

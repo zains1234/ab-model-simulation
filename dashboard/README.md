@@ -2,32 +2,78 @@
 
 The dashboard manages experiment configuration and provides a monitoring preview. It uses Express for local serving and vanilla JavaScript in the browser. See the [frontend and backend structure guide](frontend-backend-structure.md) for a walkthrough of the code.
 
-## Run locally
+## Getting started
 
-See the [operations and deployment guide](../PROJECT-OPERATIONS.md) for end-to-end setup and release checks.
+Run the commands in this guide from the `dashboard/` directory. Use Node.js 22 or newer with npm. The CSV converter also needs Python 3.
 
-Use Node.js 22 or newer. Express loads the selected environment file from the dashboard directory.
+From the repository root, install the dependencies and start the development server:
 
 ```bash
-npm install
+cd dashboard
+npm ci
 npm run dev
 ```
 
-Run these commands from this directory. Open http://localhost:3000. `npm start` starts Express without watch mode. `npm run build` generates the static Vite output under `dist/`. Vercel route rewrites are in [vercel.json](vercel.json).
+`npm ci` installs the versions recorded in `package-lock.json`. Open [http://localhost:3000](http://localhost:3000) while the server is running. Press **Ctrl+C** in the terminal to stop it. See the [operations and deployment guide](../PROJECT-OPERATIONS.md) for server setup and release checks.
+
+## npm commands
+
+### Run the app
+
+| Command | What it does | When to use it |
+|---|---|---|
+| `npm start` | Starts the Express server with the local profile and reads `.env.local`. The local profile also supports the older `.env` file. | Open the dashboard locally, including live Elasticsearch monitoring if configured. Restart after changing settings. |
+| `npm run dev` | Starts Express with the development profile and restarts the server when watched server files change. | Work on the dashboard with the settings in `.env.development`. Refresh the browser to see changes to HTML or CSS. |
+| `npm run start:prod` | Starts Express with the production profile. Express serves both the dashboard and the monitoring API when Elasticsearch is configured. | Test production settings locally or run Express on the backend host. If the source is `es`, provide a reachable Elasticsearch search URL. |
+
+### Build and preview the static site
+
+| Command | What it does | When to use it |
+|---|---|---|
+| `npm run build:dev` | Builds the static dashboard into `dist/` using development settings. | Check the build with the development data source. |
+| `npm run build` | Builds the static dashboard into `dist/` using production settings. | Check the output before deployment. Vercel can run this same command when deploying the frontend. |
+| `npm run preview` | Serves an existing `dist/` build locally. Open the URL printed in the terminal. | Check what the static build looks like. Build first. |
+
+Vite preview serves static files. Monitoring requires same-origin Express API routes. Vercel page routes are defined in [vercel.json](vercel.json).
+
+### Convert and import monitoring reports
+
+| Command | What it does | When to use it |
+|---|---|---|
+| `npm run convert:monitoring` | Reads the per-sheet CSV exports in date folders under the repository's `data/` directory and writes aggregate JSON to the import inbox. It skips dates with existing JSON. | Prepare reports before checking Elasticsearch. Export the calculated sheets as CSV files. |
+| `npm run import:monitoring -- <json-file> [--apply]` | Validates one named report and checks whether it already exists in Elasticsearch. With `--apply`, it creates the report if it is missing. | Check or import one report. Replace `<json-file>` with its path. |
+| `npm run import:monitoring:batch -- [--apply]` | Checks all dated JSON files in the inbox. With `--apply`, it creates valid missing reports and skips existing ones. | Process several daily reports in one command. Read the final counts for successful, skipped, and failed files. |
+
+The `--` tells npm to pass the remaining arguments to the project script. Brackets in the table mean the option is optional. Leave off `--apply` for a dry run that checks Elasticsearch without writing.
+
+For example, save the daily CSV exports in `data/09-12-2026/` and configure `dashboard/.env.import` as described in the [import guide](monitoring-report-import.md). Then run:
+
+```bash
+npm run convert:monitoring
+npm run import:monitoring:batch
+npm run import:monitoring:batch -- --apply
+```
+
+The converter creates `server/import/inbox/monitoring-2026-12-09.json`. To work with just that file, use the single-report command:
+
+```bash
+npm run import:monitoring -- server/import/inbox/monitoring-2026-12-09.json
+npm run import:monitoring -- server/import/inbox/monitoring-2026-12-09.json --apply
+```
 
 ## Monitoring environments
 
-| Environment | Settings file | Command | Initial monitoring source |
+| Environment | Settings file | Command | Monitoring source |
 |---|---|---|---|
 | Local | `.env.local` | `npm start` | Elasticsearch |
-| Development | `.env.development` | `npm run dev` or `npm run build:dev` | Mock |
+| Development | `.env.development` | `npm run dev` or `npm run build:dev` | Elasticsearch |
 | Production | `.env.production` | `npm run build` or `npm run start:prod` | Elasticsearch |
 
-Open `/monitoring` in each environment. Set `MONITORING_SOURCE` to `es`, `json`, or `mock`, then restart Express or rebuild the static site. Process environment variables take precedence over files. Express also accepts `APP_ENV=local`, `development`, or `production` to select a profile. The existing `.env` file is supported as a local fallback.
+Open `/monitoring` in each environment. Set `MONITORING_ES_SEARCH_URL` for Express, then restart the server. Process environment variables take precedence over files. Set `APP_ENV` to `local`, `development`, or `production` to select a profile. The existing `.env` file is supported as a local fallback.
 
-The files are ignored by Git. For Git-based Vercel builds, set `MONITORING_SOURCE=es` in the Production environment and redeploy. The Preview environment can use `json` or `mock`. A static deployment using `es` requires same-origin monitoring API routes backed by an authenticated server with private Elasticsearch access. Keep `MONITORING_ES_SEARCH_URL` and `MONITORING_ES_API_KEY` in the backend environment.
+The environment files are ignored by Git. To serve monitoring on Vercel, route same-origin API requests through an authenticated backend with private Elasticsearch access. Keep `MONITORING_ES_SEARCH_URL` and `MONITORING_ES_API_KEY` in the backend environment.
 
-The temporary production Express profile uses the same private Elasticsearch endpoint as local. With Elasticsearch enabled, Express binds to loopback and the monitoring API accepts local requests. A Vercel static build does not start this server.
+The local, development, and temporary production Express profiles use the same private Elasticsearch endpoint. Express binds to loopback and the monitoring API accepts local requests. A Vercel static build does not start this server.
 
 ## Routes
 
@@ -36,7 +82,7 @@ The temporary production Express profile uses the same private Elasticsearch end
 | `/` | List, filter, create, duplicate and export experiments |
 | `/configuration/:name` | Edit an experiment or temporary draft by name |
 | `/simulation/:name` | Inspect deterministic assignment, simulate distribution or check repeatability using the CDN SDK |
-| `/monitoring` | Compare recommendation exposure and engagement using the workbook aggregate by default |
+| `/monitoring` | Compare recommendation exposure and engagement using Elasticsearch reports |
 
 ## Configuration lifecycle
 
@@ -49,9 +95,9 @@ See the [experiment configuration reference](experiment-config-schema-and-valida
 
 ## Monitoring
 
-The Date range filter offers 1, 7, and 31 days ending today in Jakarta time (WIB), including today. Custom dates allow up to 31 calendar days, counting both endpoints. Every range can be selected. If the data source has no report for the exact dates, the page shows an empty state with the selected range. Reports with measured zero counts remain visible.
+The Date range filter offers 1, 7, and 31 days ending today in Jakarta time (WIB), including today. Custom dates allow up to 31 calendar days, counting both endpoints. Every range can be selected. The dashboard shows available reports fully inside the selected dates and displays coverage when some days are missing. With no reports, it shows an empty state. Elasticsearch combines nonoverlapping reports by summing impressions and clicks, then recalculating CTR. When it combines reports, it labels summed daily distinct audience counts as exposed visitor-days. Reports with measured zero counts remain visible.
 
-To view the workbook preview, choose custom dates and set both dates to 9 December 2026 WIB. The mock source contains historical samples that end on 26 November 2026. The engagement tab has a placement selector and daily/hourly CTR in WIB. Trend charts use Chart.js and include a table of values.
+To inspect the 9 December 2026 WIB report, import it into Elasticsearch if needed, then select that date. The engagement tab has a placement selector and daily/hourly CTR in WIB. Trend charts use Chart.js and include a table of values.
 
 | Tab | Metrics |
 |---|---|
@@ -59,6 +105,6 @@ To view the workbook preview, choose custom dates and set both dates to 9 Decemb
 | Bucketing & Config Health | Configured weights versus observed exposure, expected exposed users and daily exposure share |
 | User Engagement & Media Impact | Model comparison by placement and recommendation CTR trends |
 
-[monitoringService.js](src/js/services/monitoringService.js) provides the workbook and mock reports. The Elasticsearch provider is available through the opt-in local Express adapter. [The query guide](monitoring-bigquery-extraction.md) maps the SQL to the tabs and documents offline validation in Excel. CDN publishing automation and live monitoring integration are future work.
+[monitoringService.js](src/js/services/monitoringService.js) reads the same-origin Express API. See the [BigQuery extraction guide](monitoring-bigquery-extraction.md) for source data and the [workbook source map](monitoring-workbook-sources.md) for the reporting fields.
 
-For the workbook-backed preview and instructions for switching to Elasticsearch, see the [monitoring JSON handoff](monitoring-json-preview-and-elasticsearch-handoff.md).
+See the [Elasticsearch handoff](monitoring-json-preview-and-elasticsearch-handoff.md) for CDN experiment discovery and historical report metadata.

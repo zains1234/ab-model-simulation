@@ -3,7 +3,6 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="monitoring-source" content="json">
   <title>Monitoring — ABTEST</title>
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/layout.css">
@@ -61,7 +60,7 @@
 
       <div class="monitoring-tab-panel" id="summary-panel" role="tabpanel" aria-labelledby="summary-tab" tabindex="0">
         <section class="monitoring-kpis" aria-label="Key metrics">
-          <div class="monitoring-panel"><h2>Exposed users</h2><strong id="exposed-users"></strong><p>Distinct visitors who saw recommendations</p></div>
+          <div class="monitoring-panel"><h2 data-users="Exposed users" data-visitor-days="Exposed visitor-days">Exposed users</h2><strong id="exposed-users"></strong><p data-users="Distinct visitors who saw recommendations" data-visitor-days="Daily distinct visitors summed across available dates. A repeat visitor can count on multiple days.">Distinct visitors who saw recommendations</p></div>
           <div class="monitoring-panel"><h2>Total impressions</h2><strong id="total-impressions"></strong><p>Recommendations shown</p></div>
           <div class="monitoring-panel"><h2>Total clicks</h2><strong id="total-clicks"></strong><p>Recommendation clicks</p></div>
           <div class="monitoring-panel"><h2>Recommendation CTR</h2><strong id="recommendation-ctr"></strong><p>Clicks divided by impressions</p></div>
@@ -77,7 +76,7 @@
           <p class="monitoring-description" id="overview-caption"></p>
           <div class="table-wrap" tabindex="0" role="region" aria-labelledby="overview-heading">
             <table aria-labelledby="overview-heading">
-              <thead><tr><th scope="col">Model</th><th scope="col">Exposed users</th><th scope="col">Impressions</th><th scope="col">Clicks</th><th scope="col">CTR</th><th scope="col">CTR lift</th></tr></thead>
+              <thead><tr><th scope="col">Model</th><th scope="col" data-users="Exposed users" data-visitor-days="Exposed visitor-days">Exposed users</th><th scope="col">Impressions</th><th scope="col">Clicks</th><th scope="col">CTR</th><th scope="col">CTR lift</th></tr></thead>
               <tbody id="overview-rows"></tbody>
             </table>
           </div>
@@ -87,11 +86,11 @@
       <div class="monitoring-tab-panel" id="bucketing-panel" role="tabpanel" aria-labelledby="bucketing-tab" tabindex="0" hidden>
         <section class="monitoring-panel" aria-labelledby="allocation-heading">
           <h2 id="allocation-heading">Traffic split health</h2>
-          <p class="monitoring-description">Expected counts apply each configured weight to all distinct exposed users. Observed shares measure exposure and can differ from assignment shares.</p>
+          <p class="monitoring-description">Expected counts apply each configured weight to the overall exposed audience. Observed shares measure exposure and can differ from assignment shares.</p>
           <div id="allocation-bars" class="monitoring-allocation" aria-hidden="true"></div>
           <div class="table-wrap" tabindex="0" role="region" aria-labelledby="allocation-heading">
             <table aria-labelledby="allocation-heading">
-              <thead><tr><th scope="col">Model</th><th scope="col">Configured</th><th scope="col">Expected exposed users</th><th scope="col">Observed</th><th scope="col">Exposed users</th><th scope="col">Difference</th></tr></thead>
+              <thead><tr><th scope="col">Model</th><th scope="col">Configured</th><th scope="col" data-users="Expected exposed users" data-visitor-days="Expected exposed visitor-days">Expected exposed users</th><th scope="col">Observed</th><th scope="col" data-users="Exposed users" data-visitor-days="Exposed visitor-days">Exposed users</th><th scope="col">Difference</th></tr></thead>
               <tbody id="allocation-rows"></tbody>
             </table>
           </div>
@@ -121,7 +120,7 @@
           <p class="monitoring-description">Visitors count once per model and placement. A visitor can appear in multiple placements.</p>
           <div class="table-wrap" tabindex="0" role="region" aria-labelledby="comparison-heading">
             <table aria-labelledby="comparison-heading">
-              <thead><tr><th scope="col">Placement</th><th scope="col">Model</th><th scope="col">Exposed users</th><th scope="col">Impressions</th><th scope="col">Clicks</th><th scope="col">CTR</th></tr></thead>
+              <thead><tr><th scope="col">Placement</th><th scope="col">Model</th><th scope="col" data-users="Exposed users" data-visitor-days="Exposed visitor-days">Exposed users</th><th scope="col">Impressions</th><th scope="col">Clicks</th><th scope="col">CTR</th></tr></thead>
               <tbody id="comparison-rows"></tbody>
             </table>
           </div>

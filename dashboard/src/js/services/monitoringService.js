@@ -1,70 +1,8 @@
 (function () {
   "use strict";
 
-  const requestedSource = new URLSearchParams(window.location.search).get("source");
-  const configuredSource = document.querySelector('meta[name="monitoring-source"]')?.content ?? "json";
-  const DATA_SOURCE = ["json", "es", "mock"].includes(requestedSource) ? requestedSource : configuredSource;
-
-  const mockExperiment = {
-    id: "recommendation_detikcom_001",
-    name: "Rekomendasi",
-    version: "1.3",
-    status: "active",
-    target: { project: "detikcom", environment: "production", platform: "wp/detail/search", feature: "recommendation" },
-    models: [{ name: "modelA", weight: 60 }, { name: "modelB", weight: 40 }],
-    eventKeys: ["boxrekomendasi", "beritarekomendasi"],
-    baseline: { model: "modelA", label: "Mock comparison baseline" }
-  };
-
   const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
-  const lastSampleDate = Date.UTC(2026, 10, 26);
   const millisecondsPerDay = 86400000;
-  const millisecondsPerHour = 3600000;
-  const mockHourWeights = [3, 2, 2, 2, 3, 4, 6, 8, 10, 11, 12, 13, 14, 14, 13, 12, 12, 14, 16, 17, 15, 12, 8, 5];
-  const totalHourWeight = mockHourWeights.reduce((total, weight) => total + weight, 0);
-  const offsets = [22, -26, 5, 31, -13, 19, -8, 35, 17, -20, 12, -4, 29, -24];
-  const sampleDays = offsets.map((offset, day) => {
-    const date = new Date(lastSampleDate - (offsets.length - day - 1) * millisecondsPerDay).toISOString().slice(0, 10);
-    const exposedUsers = 1850 + day * 41 + (day % 3) * 95;
-    const firstModelUsers = Math.round(exposedUsers * mockExperiment.models[0].weight / 100) + offset;
-    const models = mockExperiment.models.map(({ name }, index) => ({
-      name, exposedUsers: index === 0 ? firstModelUsers : exposedUsers - firstModelUsers
-    }));
-    // Some visitors see both placements. Their union covers each model's audience.
-    const placements = mockExperiment.eventKeys.flatMap((eventKey, placement) => models.map((model, index) => {
-      const exposedUsers = Math.round(model.exposedUsers * (0.78 - placement * 0.2 + day % 3 * 0.02));
-      const impressions = Math.round(exposedUsers * (1.35 + day % 4 * 0.07));
-      const clicks = Math.round(impressions * (0.041 + index * 0.009 - placement * 0.006 + offset / 8000));
-      return { eventKey, model: model.name, exposedUsers, impressions, clicks };
-    }));
-    return { date, exposedUsers, models, placements };
-  });
-
-  // Mock a fixed returning cohort in every day of a series. The API supplies
-  // actual period distinct counts directly, never a sum of daily uniques.
-  function mockPeriodUsers(rows) {
-    const returning = Math.floor(Math.min(...rows.map((row) => row.exposedUsers)) * 0.2);
-    return sum(rows, "exposedUsers") - returning * (rows.length - 1);
-  }
-
-  function mockHourlyCounts({ date, placements }) {
-    const midnight = Date.parse(`${date}T00:00:00+07:00`);
-    let cumulativeWeight = 0;
-    return mockHourWeights.map((weight, hour) => {
-      const previousWeight = cumulativeWeight;
-      cumulativeWeight += weight;
-      return {
-        bucketStart: new Date(midnight + hour * millisecondsPerHour).toISOString(),
-        placements: placements.map(({ eventKey, model, impressions, clicks }) => {
-          // Subtract cumulative totals so integer hourly counts reconcile exactly.
-          const before = Math.round(impressions * previousWeight / totalHourWeight);
-          const after = Math.round(impressions * cumulativeWeight / totalHourWeight);
-          const clicksThrough = (count) => impressions ? Math.round(clicks * count / impressions) : 0;
-          return { eventKey, model, impressions: after - before, clicks: clicksThrough(after) - clicksThrough(before) };
-        })
-      };
-    });
-  }
 
   function isValidPeriod({ startDate, endDate }) {
     if (![startDate, endDate].every((date) => typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date))) return false;
@@ -75,67 +13,6 @@
       && new Date(end).toISOString().slice(0, 10) === endDate
       && end >= start && end - start < 31 * millisecondsPerDay;
   }
-
-  /** @type {MonitoringProvider} */
-  const mockProvider = {
-    label: "Mock data preview",
-    async listExperiments() {
-      return [mockExperiment];
-    },
-    async getCounts({ experimentName, version, startDate, endDate }) {
-      if (experimentName !== mockExperiment.name || version !== mockExperiment.version) {
-        return null;
-      }
-      const daily = sampleDays.filter(({ date }) => date >= startDate && date <= endDate);
-      if (daily[0]?.date !== startDate || daily.at(-1)?.date !== endDate) return null;
-      const placements = mockExperiment.eventKeys.flatMap((eventKey) => mockExperiment.models.map(({ name }) => {
-        const rows = daily.flatMap((day) => day.placements.filter((row) => row.eventKey === eventKey && row.model === name));
-        return {
-          eventKey, model: name, exposedUsers: mockPeriodUsers(rows), impressions: sum(rows, "impressions"),
-          clicks: sum(rows, "clicks")
-        };
-      }));
-      const models = mockExperiment.models.map(({ name }) => {
-        const rows = daily.flatMap((day) => day.models.filter((row) => row.name === name));
-        const engagement = placements.filter((row) => row.model === name);
-        return {
-          name, exposedUsers: mockPeriodUsers(rows),
-          impressions: sum(engagement, "impressions"), clicks: sum(engagement, "clicks")
-        };
-      });
-      return {
-        period: { startDate: daily[0].date, endDate: daily.at(-1).date },
-        // Mock models have mutually exclusive audiences.
-        exposedUsers: sum(models, "exposedUsers"),
-        models, placements, daily, hourly: daily.flatMap(mockHourlyCounts)
-      };
-    }
-  };
-
-  let previewRequest;
-  function loadPreview() {
-    previewRequest ??= fetch("/monitoring-preview.json").then((response) => {
-      if (!response.ok) throw new Error("Workbook preview is unavailable.");
-      return response.json();
-    });
-    return previewRequest;
-  }
-
-  /** @type {MonitoringProvider} */
-  const jsonProvider = {
-    label: "Workbook aggregate · configuration version assumed",
-    async listExperiments() {
-      const { experiment } = await loadPreview();
-      return [experiment];
-    },
-    async getCounts({ experimentName, version, startDate, endDate }) {
-      const { experiment, counts } = await loadPreview();
-      return experiment.name === experimentName && experiment.version === version
-        && counts.period.startDate === startDate && counts.period.endDate === endDate
-        ? counts
-        : null;
-    }
-  };
 
   async function fetchMonitoring(path) {
     const response = await fetch(path);
@@ -159,8 +36,6 @@
       return fetchMonitoring(`/api/monitoring/counts?${query}`);
     }
   };
-
-  const provider = { mock: mockProvider, json: jsonProvider, es: apiProvider }[DATA_SOURCE];
 
   /**
    * @typedef {Object} MonitoringExperiment
@@ -187,16 +62,18 @@
    *
    * @typedef {Object} ModelCounts
    * @property {string} name
-   * @property {number} exposedUsers Distinct users exposed across experiment placements.
+   * @property {number} exposedUsers Audience count across experiment placements in the report's audience unit.
    * @property {number} impressions Across experiment placements.
    * @property {number} clicks Across experiment placements.
    *
    * @typedef {{date: string, exposedUsers: number, models: {name: string, exposedUsers: number}[], placements: PlacementCounts[]}} DailyCounts
-   * @typedef {{eventKey: string, model: string, impressions: number, clicks: number}} CtrCounts
+   * @typedef {{eventKey?: string, model: string, impressions: number, clicks: number}} CtrCounts
    * @typedef {{bucketStart: string, placements: CtrCounts[]}} HourlyCounts
    * @typedef {Object} MonitoringCounts
    * @property {MonitoringPeriod} period
-   * @property {number} exposedUsers Distinct show visitors across all models and placements.
+   * @property {number} exposedUsers Audience count across all models and placements.
+   * @property {MonitoringExperiment} experiment Metadata saved with the published report.
+   * @property {'visitor-days'} [audienceUnit] Present when the audience is summed from daily distinct counts.
    * @property {ModelCounts[]} models One rollup for each configured model.
    * @property {PlacementCounts[]} placements One period rollup per experiment event key and model.
    * @property {DailyCounts[]} daily Chronological points by Jakarta calendar date.
@@ -222,12 +99,12 @@
    * @typedef {{eventKey: string|null, daily: CtrPoint[], hourly: CtrPoint[]}} CtrSeries
    * A null event key represents all experiment placements.
    * @typedef {{placements: MonitoringPlacement[], ctrTrends: CtrSeries[]}} MonitoringEngagement
-   * @typedef {{experiment: MonitoringExperiment, period: MonitoringPeriod, provenance: string, summary: MonitoringSummary, bucketing: MonitoringBucketing, engagement: MonitoringEngagement}} MonitoringReport
+   * @typedef {{experiment: MonitoringExperiment, period: MonitoringPeriod, provenance: string, coverageDays: number, audienceUnit: 'users'|'visitor-days', summary: MonitoringSummary, bucketing: MonitoringBucketing, engagement: MonitoringEngagement}} MonitoringReport
    */
 
   /** @returns {Promise<MonitoringExperiment[]>} Available experiment versions. */
   async function listExperiments() {
-    return structuredClone(await provider.listExperiments());
+    return structuredClone(await apiProvider.listExperiments());
   }
 
   function rate(numerator, denominator) {
@@ -267,8 +144,8 @@
     });
     return {
       allocation,
-      dailyShare: counts.daily.map(({ date, exposedUsers, models }) => ({
-        date, models: models.map((row) => ({ model: row.name, rate: rate(row.exposedUsers, exposedUsers) }))
+      dailyShare: counts.daily.map((day) => ({
+        date: day.date, models: day.models.map((row) => ({ model: row.name, rate: rate(row.exposedUsers, day.exposedUsers) }))
       }))
     };
   }
@@ -284,9 +161,9 @@
   }
 
   function getEngagement(experiment, counts) {
-    const dailyBuckets = counts.daily.map(({ date, placements }) => ({
-      bucketStart: new Date(`${date}T00:00:00+07:00`).toISOString(),
-      placements
+    const dailyBuckets = counts.daily.map((day) => ({
+      bucketStart: new Date(`${day.date}T00:00:00+07:00`).toISOString(),
+      placements: day.placements
     }));
     return {
       placements: counts.placements.map((row) => ({
@@ -295,7 +172,8 @@
       ctrTrends: [null, ...experiment.eventKeys].map((eventKey) => ({
         eventKey,
         daily: ctrPoints(dailyBuckets, eventKey, experiment.models),
-        hourly: ctrPoints(counts.hourly, eventKey, experiment.models)
+        hourly: ctrPoints(counts.hourly.filter(bucket =>
+          eventKey === null || bucket.placements.some(row => row.eventKey === eventKey)), eventKey, experiment.models)
       }))
     };
   }
@@ -306,14 +184,16 @@
    */
   async function getMonitoring(query) {
     if (!isValidPeriod(query)) throw new RangeError("Invalid monitoring date range.");
-    const experiments = await provider.listExperiments();
-    const experiment = experiments.find(({ name, version }) => name === query.experimentName && version === query.version);
-    if (!experiment) return null;
-    const counts = await provider.getCounts(query);
+    const experiments = await apiProvider.listExperiments();
+    const selection = experiments.find(({ name, version }) => name === query.experimentName && version === query.version);
+    if (!selection) return null;
+    const counts = await apiProvider.getCounts(query);
     if (!counts) return null;
+    const experiment = counts.experiment ?? selection;
     const bucketing = getBucketing(experiment, counts);
     return structuredClone({
-      experiment, period: counts.period, provenance: provider.label,
+      experiment, period: counts.period, provenance: apiProvider.label,
+      coverageDays: counts.daily.length, audienceUnit: counts.audienceUnit ?? "users",
       summary: summarize(experiment, counts, bucketing.allocation),
       bucketing, engagement: getEngagement(experiment, counts)
     });

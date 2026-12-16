@@ -11,7 +11,9 @@
     "build:dev": "vite build --mode development",
     "build": "vite build",
     "preview": "vite preview",
-    "import:monitoring": "node server/import/import-monitoring-report.js"
+    "convert:monitoring": "python3 server/import/convert-monitoring-csv.py",
+    "import:monitoring": "node server/import/import-monitoring-report.js",
+    "import:monitoring:batch": "node server/import/import-monitoring-batch.js"
   },
   "dependencies": {
     "express": "^4.21.2"

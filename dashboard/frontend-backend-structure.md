@@ -18,7 +18,7 @@ dashboard/
 ├── server/                 Node-only monitoring modules
 │   ├── monitoring-elasticsearch.js
 │   ├── monitoring-environment.js
-│   ├── data/monitoring-preview.json
+│   ├── monitoring-cdn.js
 │   └── import/             Private report importer
 ├── server.js               Express entry point
 ├── vite.config.js
@@ -28,7 +28,7 @@ dashboard/
 ## How to walk through the project
 
 1. Start with [the monitoring page](src/pages/monitoring.html) for the HTML and [its controller](src/js/pages/monitoring.js) for filters, rendering, and charts.
-2. Follow the controller to [the monitoring service](src/js/services/monitoringService.js). It gives the UI the same report structure for mock, static JSON, and Elasticsearch sources.
+2. Follow the controller to [the monitoring service](src/js/services/monitoringService.js). It maps reports from the Express API to the UI report structure.
 3. Follow an Elasticsearch request through [the Express entry point](server.js) and [the Elasticsearch adapter](server/monitoring-elasticsearch.js). Express keeps the Elasticsearch connection server-side and returns aggregate counts.
 4. For experiment editing, follow [the configuration controller](src/js/pages/configuration.js) to [the browser workspace service](src/js/services/temp-workspace-service.js) and [the shared configuration and simulation code](src/js/legacy-core.js). Save writes TEMP changes in browser storage. Export downloads versioned JSON for manual CDN publication.
 
@@ -42,7 +42,7 @@ dashboard/
 | `impression/` | Impression tag that sends visibility and experiment attribution to analytics. |
 | `tests/` | Assignment test script. |
 | `origin/` | Historical dashboard kept as a reference. |
-| `data/`, when present | Local input workbooks. Keep these outside Git, web roots, and deployment output. |
+| `data/`, when present | Local date folders with daily CSV exports. Keep these outside Git, web roots, and deployment output. |
 
 ## Frontend
 
@@ -52,7 +52,7 @@ dashboard/
 | `src/pages/configuration.html` and `src/js/pages/configuration.js` | Experiment editor, validation, TEMP save, and unsaved-change handling. |
 | `src/pages/simulation.html` and `src/js/pages/simulation.js` | Simulation page setup, including loading the experiment for SDK-based assignment checks. |
 | `src/pages/monitoring.html` and `src/js/pages/monitoring.js` | Monitoring tabs, date range presets and custom dates, placement selection, KPI and table rendering, and Chart.js lifecycle. |
-| `src/js/services/monitoringService.js` | Selects the source and converts aggregate counts into a monitoring report, including CTR, exposure share, and lift. |
+| `src/js/services/monitoringService.js` | Fetches Elasticsearch-backed API data and converts aggregate counts into a monitoring report, including CTR, exposure share, and lift. |
 | `src/js/services/temp-workspace-service.js` | Browser `TempWorkspace` service. Loads and saves localStorage records and drafts, merges TEMP changes with CDN data, and strips workspace metadata for export. |
 | `src/js/legacy-core.js` | Active shared browser code for configuration fields, model and event validation, ZIP export, and simulation. |
 | `src/js/shared/components.js` and `src/js/shared/utils.js` | Loads shared HTML and provides browser helpers for routes, data comparison, and notifications. |
@@ -66,13 +66,13 @@ dashboard/
 | Location | Responsibility |
 |---|---|
 | `server.js` | Express entry point. Serves frontend routes and assets, resolves the monitoring source, and registers the monitoring API when an Elasticsearch endpoint is configured. |
-| `server/monitoring-elasticsearch.js` | Server-side Elasticsearch connector and route handlers. Looks up reports by exact experiment name, version, scope, and date window, validates counts, and serves the experiment and counts API routes. |
-| `server/import/` | Private [daily Elasticsearch importer](monitoring-report-import.md) and aggregate JSON validation. |
-| `server/monitoring-environment.js` | Loads the selected env profile and resolves its source setting. Both Express and Vite use it. Only the selected source name is rendered into the monitoring page. |
-| `server/data/monitoring-preview.json` | One workbook-derived report for the temporary JSON preview. Contains aggregates. The Elasticsearch adapter also uses its experiment metadata for the initial supported experiment. |
+| `server/monitoring-elasticsearch.js` | Server-side Elasticsearch connector and route handlers. Looks up reports by exact experiment name, version, and scope within the selected date window. Validates reports, combines nonoverlapping data, and serves the experiment and counts API routes. |
+| `server/import/` | Private [daily Elasticsearch importer](monitoring-report-import.md) CSV conversion, and aggregate JSON validation. |
+| `server/monitoring-environment.js` | Loads the selected server environment profile for Express. |
+| `server/monitoring-cdn.js` | Reads the production manifest and linked configs. Normalizes experiment metadata shared by the Elasticsearch adapter and report validator. |
 | `.env.local`, `.env.development`, `.env.production` | Local environment settings. Connection URLs and credentials are server settings. Git ignores these files. |
 | `package.json` and `package-lock.json` | Node commands, dependency declarations, and reproducible installs. |
-| `vite.config.js` | Builds the HTML entry points, copies and minifies browser assets, and includes the aggregate preview JSON. |
+| `vite.config.js` | Builds the HTML entry points, copies and minifies browser assets. |
 | `vercel.json` | Rewrites dashboard routes to static HTML in the Vercel deployment. Live monitoring still needs a same-origin route to the authenticated Express backend. |
 | `dist/` and `node_modules/` | Generated build output and installed dependencies. Edit source and rebuild to change the output. |
 

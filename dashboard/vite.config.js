@@ -4,7 +4,6 @@ const fs = require('fs/promises');
 const { minify } = require('terser');
 const postcss = require('postcss');
 const cssnano = require('cssnano');
-const { monitoringEnvironment, renderMonitoringSource } = require('./server/monitoring-environment');
 
 const PROJECT_ROOT = __dirname;
 const PAGES_ROOT = resolve(PROJECT_ROOT, 'src/pages');
@@ -73,8 +72,8 @@ function minifyStaticFiles() {
   return {
     name: 'minify-static-dashboard-files',
 
-    async writeBundle() {
-      const DIST_ROOT = resolve(PROJECT_ROOT, 'dist');
+    async writeBundle({ dir }) {
+      const DIST_ROOT = dir;
 
       await copyAndMinify(
         resolve(PROJECT_ROOT, 'src/js'),
@@ -94,45 +93,29 @@ function minifyStaticFiles() {
         'copy'
       );
 
-      await fs.copyFile(
-        resolve(PROJECT_ROOT, 'server', 'data', 'monitoring-preview.json'),
-        resolve(DIST_ROOT, 'monitoring-preview.json')
-      );
-
-      console.log('Dashboard assets and aggregate monitoring preview prepared.');
+      console.log('Dashboard assets prepared.');
     }
   };
 }
 
-module.exports = defineConfig(({ mode }) => {
-  const { source } = monitoringEnvironment(process.env.APP_ENV || mode);
-  return {
-    root: PAGES_ROOT,
+module.exports = defineConfig({
+  root: PAGES_ROOT,
 
-    publicDir: resolve(PROJECT_ROOT, 'public'),
+  publicDir: resolve(PROJECT_ROOT, 'public'),
 
-    plugins: [
-      {
-        name: 'monitoring-source',
-        transformIndexHtml(html) {
-          return renderMonitoringSource(html, source);
-        }
-      },
-      minifyStaticFiles()
-    ],
+  plugins: [minifyStaticFiles()],
 
-    build: {
-      outDir: resolve(PROJECT_ROOT, 'dist'),
-      emptyOutDir: true,
+  build: {
+    outDir: resolve(PROJECT_ROOT, 'dist'),
+    emptyOutDir: true,
 
-      rollupOptions: {
-        input: {
-          index: resolve(PAGES_ROOT, 'index.html'),
-          configuration: resolve(PAGES_ROOT, 'configuration.html'),
-          simulation: resolve(PAGES_ROOT, 'simulation.html'),
-          monitoring: resolve(PAGES_ROOT, 'monitoring.html')
-        }
+    rollupOptions: {
+      input: {
+        index: resolve(PAGES_ROOT, 'index.html'),
+        configuration: resolve(PAGES_ROOT, 'configuration.html'),
+        simulation: resolve(PAGES_ROOT, 'simulation.html'),
+        monitoring: resolve(PAGES_ROOT, 'monitoring.html')
       }
     }
-  };
+  }
 });

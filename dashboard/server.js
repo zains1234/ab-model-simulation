@@ -2,15 +2,14 @@
 
 const express = require('express');
 const path = require('path');
-const { readFile } = require('node:fs/promises');
-const { monitoringEnvironment, renderMonitoringSource } = require('./server/monitoring-environment');
+const { monitoringEnvironment } = require('./server/monitoring-environment');
 
 const ROOT = __dirname;
-const { settings, source } = monitoringEnvironment(process.env.APP_ENV || process.argv[2] || 'local');
+const settings = monitoringEnvironment(process.env.APP_ENV || process.argv[2] || 'local');
 const app = express();
 const PORT = Number(settings.PORT) || 3000;
 const monitoringEndpoint = settings.MONITORING_ES_SEARCH_URL;
-if (source === 'es' && !monitoringEndpoint) {
+if (!monitoringEndpoint) {
   throw new Error('Set MONITORING_ES_SEARCH_URL to use Elasticsearch with Express.');
 }
 
@@ -25,26 +24,15 @@ app.get('/', (req, res) => res.sendFile(path.join(ROOT, 'src', 'pages', 'index.h
 app.get('/configuration/:name', (req, res) => res.sendFile(path.join(ROOT, 'src', 'pages', 'configuration.html')));
 app.get('/simulation/:name', (req, res) => res.sendFile(path.join(ROOT, 'src', 'pages', 'simulation.html')));
 
-app.get('/monitoring-preview.json', (req, res) => {
-  res.sendFile(path.join(ROOT, 'server', 'data', 'monitoring-preview.json'));
-});
+const { registerMonitoringRoutes } = require('./server/monitoring-elasticsearch');
+registerMonitoringRoutes(app, monitoringEndpoint, settings.MONITORING_ES_API_KEY);
 
-if (monitoringEndpoint) {
-  const { registerMonitoringRoutes } = require('./server/monitoring-elasticsearch');
-  registerMonitoringRoutes(app, monitoringEndpoint, settings.MONITORING_ES_API_KEY);
-}
-
-app.get('/monitoring', async (req, res, next) => {
-  try {
-    const html = await readFile(path.join(ROOT, 'src', 'pages', 'monitoring.html'), 'utf8');
-    res.set('Cache-Control', 'no-store').type('html').send(renderMonitoringSource(html, source));
-  } catch (error) {
-    next(error);
-  }
+app.get('/monitoring', (req, res) => {
+  res.set('Cache-Control', 'no-store').sendFile(path.join(ROOT, 'src', 'pages', 'monitoring.html'));
 });
 
 app.use((req, res) => res.status(404).send('Page not found'));
 
-app.listen(PORT, monitoringEndpoint ? '127.0.0.1' : undefined, () => {
+app.listen(PORT, '127.0.0.1', () => {
   console.log(`ABTEST Dashboard running at http://localhost:${PORT}`);
 });

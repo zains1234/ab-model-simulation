@@ -179,6 +179,13 @@
     const granularity = element("ctr-granularity").value;
     const hourly = granularity === "hourly";
     const points = engagement.ctrTrends.find(({ eventKey }) => eventKey === selected)[granularity];
+    if (!points.length) {
+      trendConfigs.delete("ctr-trend");
+      element("ctr-trend-chart").parentElement.hidden = true;
+      element("ctr-trend-fallback").hidden = true;
+      element("ctr-trend").textContent = "Hourly placement data is unavailable for this report.";
+      return;
+    }
     const formatter = hourly ? ctrHour : ctrDate;
     const labels = points.map(({ bucketStart }) => formatter.format(new Date(bucketStart)));
     renderTrend("ctr-trend", labels, variants, trendSeries(points, variants), { hourly });
@@ -186,6 +193,10 @@
 
   function renderReport(report, variants, label) {
     const { experiment, provenance, summary, bucketing, engagement } = report;
+    const visitorDays = report.audienceUnit === "visitor-days";
+    document.querySelectorAll("[data-visitor-days]").forEach((node) => {
+      node.textContent = visitorDays ? node.dataset.visitorDays : node.dataset.users;
+    });
     element("monitoring-provenance").textContent = provenance;
     element("monitoring-context").textContent = [experiment.status, ...Object.values(experiment.target)].join(" · ");
     renderSummary(summary, experiment.baseline, label);
@@ -242,7 +253,10 @@
       if (report.experiment.eventKeys.includes(selected)) placement.value = selected;
       renderReport(report, variants, label);
       currentReport = { engagement: report.engagement, variants, label };
-      setState("ready", "", period);
+      const selectedDays = (Date.parse(period.endDate) - Date.parse(period.startDate)) / 86400000 + 1;
+      const coverage = report.coverageDays === selectedDays ? ""
+        : `Showing data for ${report.coverageDays} of ${selectedDays} selected days.`;
+      setState("ready", coverage, period);
       mountVisibleTrend();
     } catch {
       if (id === request) setState("error", "Unable to load monitoring data for this selection.", period);
@@ -338,7 +352,10 @@
   function refreshCtrTrend() {
     if (!currentReport) return;
     renderCtrTrend(currentReport.engagement, currentReport.variants);
-    if (!element("engagement-panel").hidden) mountVisibleTrend();
+    if (!element("engagement-panel").hidden) {
+      destroyTrend();
+      mountVisibleTrend();
+    }
   }
 
   window.AppComponentsReady.then(() => element("monitoring_nav_link")?.setAttribute("aria-current", "page"));

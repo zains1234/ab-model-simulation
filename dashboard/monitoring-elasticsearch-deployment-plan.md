@@ -1,38 +1,38 @@
 # Monitoring data import and Elasticsearch deployment plan
 
-Use the 9 December 2026 workbook as the first historical import. A private job reads the workbook and builds monitoring aggregates. The deployed dashboard reads those aggregates from Elasticsearch through an authenticated Express API.
+Use the 9 December 2026 CSV exports as the first historical import. A private converter reads daily CSV folders and builds monitoring aggregates. Local Express already reads those aggregates from Elasticsearch. A deployed dashboard requires an authenticated API with private Elasticsearch access.
 
 ```text
-Private workbook → validate and aggregate → Elasticsearch read alias
+Private daily CSVs → validate and aggregate → Elasticsearch read alias
 Browser → same-origin Express monitoring API → Elasticsearch read alias
 ```
 
-## 1. Remove the workbook from public serving before deployment
+## 1. Keep source data outside public serving before deployment
 
-The source is `./data/09-12-2026 Raw Data.xlsx`. [server.js](server.js) serves `public/assets` at `/assets`, and [vite.config.js](vite.config.js) copies `public` into the build. The workbook contains visitor identifiers. Move it into approved private storage outside web roots, deployment artifacts and Git. Add an ignore rule for local import files and a build check that rejects raw workbooks and extracts. Rebuild and verify the workbook URL returns 404 through both Express and the deployed host. If a copy was already published, remove it from the origin, purge caches and contact the data owner to assess exposure.
+The daily aggregate CSV exports live under `data/DD-MM-YYYY/`. [server.js](server.js) serves `public/assets` at `/assets`, and [vite.config.js](vite.config.js) copies `public` into the build. The workbook contains visitor identifiers. Move it into approved private storage outside web roots, deployment artifacts and Git. Add an ignore rule for local import files and a build check that rejects raw workbooks and extracts. Rebuild and verify the workbook URL returns 404 through both Express and the deployed host. If a copy was already published, remove it from the origin, purge caches and contact the data owner to assess exposure.
 
-## 2. Validate and aggregate the workbook in a private job
+## 2. Validate and convert daily CSV exports
 
 This plan uses [Excel reconciliation reference](monitoring-excel-reconciliation.md) as the source for workbook structure and reconciliation targets. During implementation, select the exact `Rekomendasi` label for the first import and report any missing visitor IDs before publishing.
 
-1. Read the `Raw Data` tab in each daily workbook with a typed, streaming XLSX reader in an offline job. Use [Excel reconciliation reference](monitoring-excel-reconciliation.md) and the [daily extraction query](monitoring-bigquery-extraction.md#single-daily-extraction-query) as the field and metric references. Treat the other workbook tabs as reconciliation references. Keep visitor IDs as text and validate dates, hours 0–23, required dimensions, and nonnegative integer counts. Convert the Jakarta date and hour to a UTC bucket start for storage. Keep Jakarta calendar dates in the report.
+1. Use the [daily extraction query](monitoring-bigquery-extraction.md#single-daily-extraction-query) to prepare the workbook calculations privately. The `Raw Data` sheet feeds those calculations. Export the calculated sheets into the corresponding date folder for the [CSV converter](monitoring-report-import.md#convert-daily-csv-folders-into-inbox-json). Keep the raw rows in the source workbook. Use the [Excel reconciliation reference](monitoring-excel-reconciliation.md) to check the workbook totals.
 2. Check uniqueness at the extraction grain of date, hour, visitor, experiment, variant, channel and placement. Fail and investigate duplicate keys before publishing. This check cannot detect duplicated events already counted upstream inside a group. Future exports should use the approved deduplicated source or a reconciled equivalent.
 3. Create an explicit attribution mapping for the source label `Rekomendasi` to `recommendation_detikcom_001`. Confirm the effective config version for the reporting date with the experiment owner. The extract carries no version, so use verified import metadata before exposing that date under v1.3. Map `modelA` and `modelB` to the configured variants and classify the `model` rows using the verified placement and tracking mapping. Keep static traffic separate from fallback traffic. Use a fallback label only where the recorded tracking code and placement establish fallback attribution.
 4. Sum impressions and click events. Count each visitor with a nonblank ID and at least one impression once per requested scope and period, including the overall period, variant, variant and placement, and daily scopes. Keep otherwise valid blank-ID rows in event totals and report their impact separately for reconciliation. Build the full-period distinct counts directly from the contributing private rows. Daily or per-variant counts can overlap and cannot be summed into a period total. CTR is summed clicks divided by summed impressions. Use null for zero denominators. Compute lift against the approved baseline and expected exposure from the documented allocation denominator.
 5. Reconcile an all-placement report against the workbook Summary and per-placement figures. Record the difference between this scope and experiment-only comparisons. The current service sums configured variants for headline CTR, while the workbook Summary includes the static placement rows. Keep the existing comparison view scoped to configured experiment placements and label the scope. If the headline must reproduce the workbook Summary, add explicit all-placement totals and label them separately. Reconcile the expected-user denominator flagged in [the Excel reconciliation reference](monitoring-excel-reconciliation.md) before publishing allocation health.
-6. Initially publish the single available Jakarta day and expose its date in the dashboard. For future multi-day windows, compute an exact aggregate for each supported window from private source partitions. Recompute affected windows when a day is replaced. Allow any valid selection up to 31 WIB days. Return JSON `null` for an unpublished window and preserve published zero counts.
+6. Initially publish the single available Jakarta day and expose its date in the dashboard. For future multi-day windows, compute an exact aggregate for each supported window from private source partitions. Recompute affected windows when a day is replaced. Allow any valid selection up to 31 WIB days. Return available coverage and preserve published zero counts. Return JSON `null` when no report is fully contained in the selection.
 
 Use the figures documented in [the Excel reconciliation reference](monitoring-excel-reconciliation.md) as acceptance targets. Its Summary reports 2,849,671 impressions and 99,520 clicks across all placements. Its modelA and modelB rows sum to 2,511,920 impressions and 97,685 clicks. Validate both scopes during import.
 
 ## 3. Store aggregate reports in Elasticsearch
 
-Use the [private report importer](monitoring-report-import.md) to validate and create one daily report without replacing any existing document.
+Use the [private report importer](monitoring-report-import.md) to validate and create daily reports from individual files or a batch inbox. Existing documents are skipped.
 
 ### Current staging endpoint
 
-The data team supplied `http://10.250.1.170/ab-test-monitoring/_search` for staging searches. The base URL is `http://10.250.1.170` and the search target is `ab-test-monitoring`. Confirm with the data team whether that target is the index or an alias. A read-only staging search confirmed a December 9 aggregate. Connectivity from any deployed API host still needs verification.
+The data team supplied `http://10.250.1.170/ab-test-monitoring/_search` for staging searches. The base URL is `http://10.250.1.170`. The supplied mapping shows `ab-test-monitoring` as an alias for `ab-test-monitoring-v1`. Confirm the write target with the data team if the alias changes. A read-only staging search confirmed a December 9 aggregate. Connectivity from any deployed API host still needs verification.
 
-The data team has replaced top-level `experimentId` with `experimentName`. Use the canonical experiment name for new imports. The Express adapter searches by `experimentName.keyword`, config version, scope, and exact period. The static preview continues to use JSON. Confirm backend network access to the private address, read-only credentials, and the TLS endpoint before connecting a deployed API. Keep the Elasticsearch connection settings on the server, including when the frontend is hosted on Vercel.
+The data team has replaced top-level `experimentId` with `experimentName`. Use the canonical experiment name for new imports. The Express adapter searches by `experimentName.keyword`, config version, and scope, with a range filter for fully contained periods. Confirm backend network access to the private address, read-only credentials, and the TLS endpoint before connecting a deployed API. Keep the Elasticsearch connection settings on the server, including when the frontend is hosted on Vercel.
 
 ### Current Elasticsearch mapping
 
@@ -40,7 +40,7 @@ The data team supplied this mapping for index `ab-test-monitoring-v1` and alias 
 
 - Use top-level `experimentName`, such as `"Rekomendasi"`, in new reports. It is mapped as `text` with a `keyword` subfield. Use `experimentName.keyword` for exact-match Elasticsearch queries.
 - The strict mapping has no top-level `experimentId` or `importedAt`. Leave those fields out of uploads. The separate `experiment.id` field remains mapped inside the experiment metadata.
-- `startDate` and `endDate` use `strict_date` (`YYYY-MM-DD`). The current dashboard matches both date fields exactly.
+- `startDate` and `endDate` use `strict_date` (`YYYY-MM-DD`). The dashboard requires the report start to be on or after the selected start and the report end to be on or before the selected end. Daily rows use a WIB calendar `date` and hourly rows use a UTC `bucketStart`.
 - Daily, hourly, model, and placement arrays use nested fields. The index sets a limit of 10,000 nested objects per document.
 
 <details>
@@ -349,14 +349,14 @@ The data team supplied this mapping for index `ab-test-monitoring-v1` and alias 
 
 ## 4. Connect the dashboard
 
-| File or component | Planned change |
+| File or component | Current behavior and deployment work |
 | --- | --- |
-| Private import job | Parse, validate, reconcile and publish the reports. Keep scripts separate from browser assets. |
-| [Express entry point](server.js) and [Elasticsearch adapter](server/monitoring-elasticsearch.js) | Local Express provides `GET /api/monitoring/experiments` and `GET /api/monitoring/counts` on loopback when enabled. Add company authentication before remote deployment. Publish available windows and return a validated `MonitoringCounts` payload for an authorized experiment, version and window. |
-| `src/js/services/monitoringService.js` | The Elasticsearch provider uses same-origin API requests. Normalize responses and reuse the existing CTR, lift and allocation logic. Select the real provider by deployment configuration and surface backend failures. |
-| `src/js/pages/monitoring.js` | Populate available windows and report dates from the service. Keep row rendering and charts independent of Elasticsearch. |
+| Private import job | Converts daily CSV folders, validates JSON, checks for duplicate reports, and uses create-only writes with `--apply`. |
+| [Express entry point](server.js) and [Elasticsearch adapter](server/monitoring-elasticsearch.js) | The experiment endpoint combines active CDN configs with published Elasticsearch versions. The counts endpoint validates the report using the saved metadata and returns data fully contained in the selected period or JSON `null` when there are none. Add company authentication before remote deployment. |
+| `src/js/services/monitoringService.js` | The Elasticsearch provider uses same-origin API requests. Normalize responses and reuse the existing CTR, lift and allocation logic. Surface backend failures. |
+| `src/js/pages/monitoring.js` | Offer 1-, 7-, and 31-day presets and custom ranges up to 31 WIB days. Keep rendering independent of Elasticsearch. |
 
-Express can host both the page and API. For a static Vite deployment, route same-origin `/api/monitoring/*` through an authenticated server or reverse proxy with private ES connectivity. The default starts with today in WIB. The backend fetches the exact selected inclusive date window. Keep the mock provider for explicitly selected local preview.
+Express can host both the page and API. For a static Vite deployment, route same-origin `/api/monitoring/*` through an authenticated server or reverse proxy with private ES connectivity. The default starts with today in WIB. The backend chooses nonoverlapping reports that cover the most days in the selected inclusive window. If coverage ties, it prefers fewer reports, so a published full-window report supplies its original distinct audience. Combined reports sum impressions and clicks, then the service recalculates CTR. Audience totals in combined reports sum daily distinct counts and are labeled exposed visitor-days.
 
 ## 5. Security and deployment responsibilities
 
