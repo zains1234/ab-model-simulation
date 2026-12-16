@@ -17,4 +17,4 @@ The dashboard generates versioned experiment configuration for deterministic mod
 4. The SDK matches the context and hashes the experiment ID and visitor ID to assign a bucket. Model ordering determines the bucket ranges. Duplicate event keys among matching active experiments are treated as conflicts.
 5. The SDK exposes resolved event configuration in `window.experimentAssignments` and event-level assignment metadata in `window.dsrecExperiments`.
 
-The configuration and assignment path uses versioned JSON. Monitoring currently reads a temporary workbook aggregate, with a mock preview available and an Elasticsearch integration planned. See the [monitoring handoff](dashboard/monitoring-json-preview-and-elasticsearch-handoff.md).
+The configuration and assignment path uses versioned JSON. Express discovers active monitoring experiments through the production CDN and reads published reports from Elasticsearch. The private import commands convert daily CSV exports and create missing Elasticsearch reports. See the [monitoring handoff](dashboard/monitoring-json-preview-and-elasticsearch-handoff.md).

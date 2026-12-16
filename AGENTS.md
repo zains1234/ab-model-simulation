@@ -16,7 +16,7 @@ This monorepo manages deterministic user model assignment (hashing & bucketing) 
 - [Monitoring queries and CSV workflow](dashboard/monitoring-bigquery-extraction.md) cover BigQuery validation, all dashboard metrics, and offline analysis in Excel.
 - [Experiment configuration schema and validation](dashboard/experiment-config-schema-and-validation.md) documents generated fields and fallback configuration. [SDK source](sdk/analytic-model-sdk.js) implements assignment and fallback routing.
 
-The repository sample manifest uses schema v3 and points to experiment schema v2 for `recommendation_detikcom_001` (Rekomendasi v1.3). Its model weights are 60/40. The dashboard serves a workbook-backed monitoring preview and offers mock data on request. Live BigQuery validation, an analytics backend and automated CDN publishing are future work.
+The repository sample manifest uses schema v3 and points to experiment schema v2 for `recommendation_detikcom_001` (Rekomendasi v1.3). Its model weights are 60/40. Express discovers active monitoring experiments through the production CDN and reads published reports and historical experiment metadata from Elasticsearch. Daily aggregate CSV exports are converted and imported through private commands. Deployed Elasticsearch access and automated CDN publishing are separate release work.
 
 ## Impression Attribution
 The SDK exposes resolved event configuration in `window.experimentAssignments` and assignment metadata in `window.dsrecExperiments`. The impression tag reads attribution from the rendered element. Verify that the page rendering the recommendation carries these values through to the DOM.
