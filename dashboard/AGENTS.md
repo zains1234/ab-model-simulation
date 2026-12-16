@@ -21,6 +21,7 @@
 | Workbook fields and first-import totals | [Monitoring Excel reconciliation](monitoring-excel-reconciliation.md) |
 | Temporary JSON preview and provider migration | [Monitoring JSON preview and Elasticsearch handoff](monitoring-json-preview-and-elasticsearch-handoff.md) |
 | Import, indexing, API access and release checks | [Monitoring Elasticsearch deployment plan](monitoring-elasticsearch-deployment-plan.md) |
+| Private command for importing daily reports | [Monitoring report import](monitoring-report-import.md) |
 
 # Project Roadmap & Phases
 1. **Phase 1 (Completed):** Dashboard UI inside `./dashboard/` to generate the Tag Manager config and download the config file manually to push to the CDN.

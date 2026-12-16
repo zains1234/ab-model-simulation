@@ -12,7 +12,7 @@ Open [Monitoring](http://127.0.0.1:3000/monitoring). The selected environment de
 
 For a Vercel preview, set the root to `dashboard`, the build command to `npm run build`, and the output to `dist`. Vite copies the aggregate JSON into the output. Express and Vercel both serve it at `/monitoring-preview.json`. Access to the deployment also gives access to the aggregate JSON. Use a restricted deployment if the metrics are internal.
 
-[monitoring-preview.json](monitoring-preview.json) contains the aggregated Rekomendasi report for 9 December 2026 WIB. It groups the full raw-data sheet by the configured model and experiment placement. The report contains experiment metadata, a source checksum, and the service's `MonitoringCounts` object. The raw sheet has no config version. The preview uses the repository's v1.3 configuration as an assumption pending confirmation for that date.
+[monitoring-preview.json](server/data/monitoring-preview.json) contains the aggregated Rekomendasi report for 9 December 2026 WIB. It groups the full raw-data sheet by the configured model and experiment placement. The report contains experiment metadata, a source checksum, and the service's `MonitoringCounts` object. The raw sheet has no config version. The preview uses the repository's v1.3 configuration as an assumption pending confirmation for that date.
 
 The scope includes `modelA` and `modelB` in `boxrekomendasi` and `beritarekomendasi`. It has 2,511,920 impressions and 97,685 clicks. The workbook Summary includes static placements and has 2,849,671 impressions and 99,520 clicks. The service derives CTR, lift, and allocation health from the scoped counts.
 

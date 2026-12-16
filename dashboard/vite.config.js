@@ -95,7 +95,7 @@ function minifyStaticFiles() {
       );
 
       await fs.copyFile(
-        resolve(PROJECT_ROOT, 'monitoring-preview.json'),
+        resolve(PROJECT_ROOT, 'server', 'data', 'monitoring-preview.json'),
         resolve(DIST_ROOT, 'monitoring-preview.json')
       );
 

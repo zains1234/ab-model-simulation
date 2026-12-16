@@ -2,7 +2,7 @@
 
 This Google Sheets snapshot preserves the supplied tab names and values. Raw data, daily exposure and hourly CTR show selected rows only. The [daily extraction query](monitoring-bigquery-extraction.md#single-daily-extraction-query) defines the raw columns and uses Jakarta time (WIB).
 
-## 09-12-2026 Raw Data
+## Raw Data
 
 Each row groups events by date, hour, visitor, experiment, variant, channel and placement. Keep `visitor_id` as text when importing the data.
 

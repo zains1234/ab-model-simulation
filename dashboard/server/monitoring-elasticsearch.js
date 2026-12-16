@@ -3,7 +3,7 @@
 const DAY_MS = 86400000;
 const MAX_DAYS = 31;
 const SCOPE = 'experiment_placements';
-const { experiment: configuredExperiment } = require('../monitoring-preview.json');
+const { experiment: configuredExperiment } = require('./data/monitoring-preview.json');
 
 function periodLength(start, end) {
   if (![start, end].every(value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value))) return 0;
@@ -137,4 +137,4 @@ function registerMonitoringRoutes(app, endpoint, apiKey) {
   }));
 }
 
-module.exports = { registerMonitoringRoutes };
+module.exports = { registerMonitoringRoutes, normalizeCounts, periodLength };

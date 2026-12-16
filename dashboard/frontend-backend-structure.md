@@ -17,9 +17,10 @@ dashboard/
 │       └── legacy-core.js  Configuration, export, and simulation
 ├── server/                 Node-only monitoring modules
 │   ├── monitoring-elasticsearch.js
-│   └── monitoring-environment.js
+│   ├── monitoring-environment.js
+│   ├── data/monitoring-preview.json
+│   └── import/             Private report importer
 ├── server.js               Express entry point
-├── monitoring-preview.json
 ├── vite.config.js
 └── vercel.json
 ```
@@ -66,8 +67,9 @@ dashboard/
 |---|---|
 | `server.js` | Express entry point. Serves frontend routes and assets, resolves the monitoring source, and registers the monitoring API when an Elasticsearch endpoint is configured. |
 | `server/monitoring-elasticsearch.js` | Server-side Elasticsearch connector and route handlers. Looks up reports by exact experiment name, version, scope, and date window, validates counts, and serves the experiment and counts API routes. |
+| `server/import/` | Private [daily Elasticsearch importer](monitoring-report-import.md) and aggregate JSON validation. |
 | `server/monitoring-environment.js` | Loads the selected env profile and resolves its source setting. Both Express and Vite use it. Only the selected source name is rendered into the monitoring page. |
-| `monitoring-preview.json` | One workbook-derived report for the temporary JSON preview. Contains aggregates. The Elasticsearch adapter also uses its experiment metadata for the initial supported experiment. |
+| `server/data/monitoring-preview.json` | One workbook-derived report for the temporary JSON preview. Contains aggregates. The Elasticsearch adapter also uses its experiment metadata for the initial supported experiment. |
 | `.env.local`, `.env.development`, `.env.production` | Local environment settings. Connection URLs and credentials are server settings. Git ignores these files. |
 | `package.json` and `package-lock.json` | Node commands, dependency declarations, and reproducible installs. |
 | `vite.config.js` | Builds the HTML entry points, copies and minifies browser assets, and includes the aggregate preview JSON. |

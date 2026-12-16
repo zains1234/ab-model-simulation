@@ -26,7 +26,7 @@ app.get('/configuration/:name', (req, res) => res.sendFile(path.join(ROOT, 'src'
 app.get('/simulation/:name', (req, res) => res.sendFile(path.join(ROOT, 'src', 'pages', 'simulation.html')));
 
 app.get('/monitoring-preview.json', (req, res) => {
-  res.sendFile(path.join(ROOT, 'monitoring-preview.json'));
+  res.sendFile(path.join(ROOT, 'server', 'data', 'monitoring-preview.json'));
 });
 
 if (monitoringEndpoint) {
