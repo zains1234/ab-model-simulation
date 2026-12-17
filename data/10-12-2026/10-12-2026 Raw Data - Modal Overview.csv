@@ -1,3 +1,0 @@
-Model,Experiment ID,Exposed User,Impressions,Clicks,CTR,CTR Lift
-modelA,Rekomendasi,139577,1530120,61330,4.008182365%,Baseline
-modelB,Rekomendasi,92702,1016815,41918,4.122480491%,2.851619896%

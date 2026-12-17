@@ -1,3 +1,0 @@
-Model,Experiment ID,Configured,Expected User,Observed Share,Exposed Users,Gap (pp)
-modelA,Rekomendasi,60%,159028,59.19326406%,139689,-0.8067359357%
-modelB,Rekomendasi,40%,106018,39.47912606%,93166,-0.5208739427%
