@@ -63,6 +63,8 @@ npm run import:monitoring -- server/import/inbox/monitoring-2026-12-09.json
 npm run import:monitoring -- server/import/inbox/monitoring-2026-12-09.json --apply
 ```
 
+For a scheduler with one Raw Data CSV per day, use [the raw CSV import command](monitoring-report-import.md#schedule-one-raw-data-csv-per-day) to calculate and import the report directly.
+
 ## Monitoring environments
 
 | Environment | Settings file | Command | Monitoring source |

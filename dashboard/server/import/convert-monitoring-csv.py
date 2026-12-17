@@ -1,6 +1,8 @@
 """Convert daily CSV exports into aggregate monitoring reports."""
 
+import argparse
 import csv
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 import hashlib
@@ -8,8 +10,10 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
-from urllib.parse import urljoin, urlsplit
+from tempfile import NamedTemporaryFile
+from urllib.parse import quote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
 
@@ -18,6 +22,7 @@ DATA = IMPORT.parents[2] / "data"
 INBOX = IMPORT / "inbox"
 MANIFEST_URL = "https://cdn.detik.net.id/analytic-model/config/production/index.json"
 DATE_FOLDER = re.compile(r"\d{2}-\d{2}-\d{4}")
+RAW_FILENAME = re.compile(r"(\d{2}-\d{2}-\d{4})_(.+)_Raw-Data\.csv")
 
 
 def csv_path(directory, sheet):
@@ -51,7 +56,7 @@ def cdn_json(url):
         return json.load(response)
 
 
-def load_experiment(name):
+def load_experiment(name, with_events=False):
     override = os.environ.get("MONITORING_CDN_EXPERIMENT_URL")
     entry = None
     if override:
@@ -78,7 +83,7 @@ def load_experiment(name):
     experiment["eventKeys"] = [key for key, value in config["events"].items() if value["type"] == "experiment"]
     if not experiment["eventKeys"]:
         raise ValueError("The CDN config has no experiment placements.")
-    return experiment
+    return (experiment, config["events"]) if with_events else experiment
 
 
 def apply_workbook_configuration(directory, experiment):
@@ -132,7 +137,9 @@ def source_checksum(paths):
     digest = hashlib.sha256()
     for path in sorted(paths):
         with path.open("rb") as stream:
-            file_digest = hashlib.sha256(stream.read())
+            file_digest = hashlib.sha256()
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                file_digest.update(chunk)
         digest.update(path.name.encode("utf-8") + b"\0" + file_digest.digest())
     return digest.hexdigest()
 
@@ -256,6 +263,182 @@ def convert(directory, day, experiment):
     )
 
 
+def convert_raw(path, day, experiment, events):
+    name = experiment["name"]
+    models = [model["name"] for model in experiment["models"]]
+    pairs = [(key, model) for key in experiment["eventKeys"] for model in models]
+    tracking = {}
+    for key in experiment["eventKeys"]:
+        for model in models:
+            code = events[key]["models"][model]["tracking_rec"]
+            if not code or (key, code) in tracking:
+                raise ValueError("An experiment placement needs distinct tracking codes for its models.")
+            tracking[key, code] = model
+    non_model_codes = set()
+    for key, event in events.items():
+        other = event if event["type"] == "static" else event.get("unassigned")
+        if other and other.get("tracking_rec"):
+            pair = (key, other["tracking_rec"])
+            if pair in tracking:
+                raise ValueError("A fallback code overlaps a configured model tracking code.")
+            non_model_codes.add(pair)
+
+    required = {"event_date", "event_hour", "visitor_id", "experiment_id", "variant_id",
+                "channel_id", "placement", "impressions", "click_events"}
+    audience = set()
+    model_users = defaultdict(set)
+    placement_users = defaultdict(set)
+    impressions, clicks = Counter(), Counter()
+    matched = False
+    day_string = day.isoformat()
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream, strict=True)
+        headers = reader.fieldnames or []
+        if not required.issubset(headers) or len(set(headers)) != len(headers):
+            raise ValueError("Raw CSV needs the documented Raw Data columns with unique headers.")
+        for row in reader:
+            if None in row or any(value is None for value in row.values()):
+                raise ValueError("Invalid CSV row at line {}.".format(reader.line_num))
+            if row["event_date"] != day_string:
+                raise ValueError("CSV event_date differs from the requested date at line {}.".format(reader.line_num))
+            if row["experiment_id"] != name:
+                continue
+            matched = True
+            hour = whole_number(row["event_hour"])
+            shows = whole_number(row["impressions"])
+            click_events = whole_number(row["click_events"])
+            if hour > 23:
+                raise ValueError("Expected a WIB hour between 0 and 23.")
+            key = row["placement"]
+            attribution = key, row["variant_id"]
+            model = tracking.get(attribution)
+            if model is None and attribution not in non_model_codes:
+                raise ValueError("Unmapped placement/tracking code at line {}.".format(reader.line_num))
+            visitor = row["visitor_id"]
+            if shows and visitor.strip():
+                audience.add(visitor)
+                if model is not None:
+                    model_users[model].add(visitor)
+                    placement_users[key, model].add(visitor)
+            if model is not None:
+                impressions[hour, key, model] += shows
+                clicks[hour, key, model] += click_events
+    if not matched:
+        raise ValueError("Raw CSV has no rows for the requested experiment.")
+
+    midnight_utc = datetime.combine(day, datetime.min.time()) - timedelta(hours=7)
+    hourly = [
+        dict(bucketStart=(midnight_utc + timedelta(hours=hour)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+             placements=[dict(eventKey=key, model=model, impressions=impressions[hour, key, model],
+                              clicks=clicks[hour, key, model]) for key, model in pairs])
+        for hour in range(24)
+    ]
+    placements = [
+        dict(eventKey=key, model=model, exposedUsers=len(placement_users[key, model]),
+             impressions=sum(impressions[hour, key, model] for hour in range(24)),
+             clicks=sum(clicks[hour, key, model] for hour in range(24)))
+        for key, model in pairs
+    ]
+    model_totals = [
+        dict(name=model, exposedUsers=len(model_users[model]),
+             impressions=sum(row["impressions"] for row in placements if row["model"] == model),
+             clicks=sum(row["clicks"] for row in placements if row["model"] == model))
+        for model in models
+    ]
+    return dict(
+        schemaVersion=1, experimentName=name, configVersion=experiment["version"],
+        scope="experiment_placements", experiment=experiment, startDate=day_string, endDate=day_string,
+        sourceChecksum=source_checksum([path]),
+        counts=dict(
+            period=dict(startDate=day_string, endDate=day_string), exposedUsers=len(audience),
+            models=model_totals, placements=placements, hourly=hourly,
+            daily=[dict(date=day_string, exposedUsers=len(audience), placements=placements,
+                        models=[dict(name=model, exposedUsers=len(model_users[model])) for model in models])]
+        )
+    )
+
+
+def run_import(*args):
+    command = [os.environ.get("npm_node_execpath") or "node", str(IMPORT / "import-monitoring-report.js"), *args]
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    if result.returncode:
+        raise ValueError(result.stderr.strip() or "Monitoring importer failed.")
+    return json.loads(result.stdout)
+
+
+def process_raw(path, date_check, apply, configs):
+    match = RAW_FILENAME.fullmatch(path.name)
+    if not match or not match[2].strip() or match[2] != match[2].strip():
+        raise ValueError("Name the CSV DD-MM-YYYY_ExperimentName_Raw-Data.csv.")
+    date_label, name = match.groups()
+    day = datetime.strptime(date_label, "%d-%m-%Y").date()
+    if date_check is not None and day.isoformat() != date_check:
+        raise ValueError("--date must equal the filename's WIB date in YYYY-MM-DD format.")
+
+    # The filename has no version. An existing daily report for this exact name is enough to skip it.
+    if run_import("--check-day", name, day.isoformat())["exists"]:
+        return dict(status="already exists", experimentName=name, startDate=day.isoformat())
+
+    if name not in configs:
+        experiment, events = load_experiment(name, with_events=True)
+        baseline = os.environ.get("MONITORING_BASELINE_MODEL")
+        if baseline:
+            if baseline not in {model["name"] for model in experiment["models"]}:
+                raise ValueError("MONITORING_BASELINE_MODEL must name a configured model.")
+            experiment["baseline"] = dict(model=baseline, label="Comparison baseline")
+        configs[name] = experiment, events
+    experiment, events = configs[name]
+    report = convert_raw(path, day, experiment, events)
+    destination = (INBOX / "raw" / ("experiment-" + quote(name, safe=""))
+                   / ("version-" + quote(experiment["version"], safe="")))
+    destination.mkdir(parents=True, exist_ok=True)
+    output = destination / ("monitoring-{}.json".format(day.isoformat()))
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=str(destination), suffix=".tmp") as pending:
+        json.dump(report, pending, ensure_ascii=False, indent=2)
+        pending.flush()
+        try:
+            os.link(pending.name, output)
+        except FileExistsError:
+            if json.loads(output.read_text(encoding="utf-8")) != report:
+                raise ValueError("The inbox already contains a different report for this day. Review it before replacing it.")
+    return run_import(str(output), *(["--apply"] if apply else []))
+
+
+def raw_main(args):
+    parser = argparse.ArgumentParser(description="Convert and import private Raw Data CSVs.")
+    parser.add_argument("raw", type=Path, metavar="CSV_OR_FOLDER")
+    parser.add_argument("--date", help="Optional WIB date check for one file in YYYY-MM-DD format")
+    parser.add_argument("--apply", action="store_true", help="Create missing reports in Elasticsearch")
+    options = parser.parse_args(args)
+    try:
+        if options.raw.is_dir():
+            if options.date is not None:
+                raise ValueError("--date applies only to a single CSV.")
+            paths = sorted(path for path in options.raw.iterdir()
+                           if not path.is_symlink() and path.is_file() and path.suffix.lower() == ".csv")
+        elif options.raw.is_file():
+            paths = [options.raw]
+        else:
+            raise ValueError("Provide an existing raw CSV or a folder containing CSV files.")
+    except (ValueError, OSError) as error:
+        print(str(error), file=sys.stderr)
+        return 1
+
+    configs = {}
+    summary = dict(created=0, skipped=0, failed=0, ready=0)
+    status_keys = {"created": "created", "already exists": "skipped", "ready to create (dry run)": "ready"}
+    for path in paths:
+        try:
+            result = process_raw(path, options.date, options.apply, configs)
+            summary[status_keys[result["status"]]] += 1
+            print(json.dumps(dict(file=path.name, **result)))
+        except (ValueError, OSError, KeyError, csv.Error) as error:
+            summary["failed"] += 1
+            print(json.dumps(dict(file=path.name, status="failed", error=str(error))), file=sys.stderr)
+    print(json.dumps(dict(files=len(paths), **summary)))
+    return int(summary["failed"] > 0)
+
+
 def main():
     experiment = None
     INBOX.mkdir(parents=True, exist_ok=True)
@@ -288,4 +471,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(raw_main(sys.argv[2:]) if sys.argv[1:2] == ["raw"] else main())

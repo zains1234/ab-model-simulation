@@ -1,0 +1,4 @@
+Model,Configured Weight,Baseline,Experiment ID,Version
+modelA,0.6,Yes,Rekomendasi,
+modelB,0.4,No,Rekomendasi,
+Total,1,,,

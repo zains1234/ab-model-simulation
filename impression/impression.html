@@ -1,0 +1,369 @@
+<script>
+(function () {
+  function meta(n) { var m = document.querySelector('meta[name="' + n + '"]'); return m && m.content ? m.content : ''; }
+  // ATURAN (El, 2026-09-29): ga ada value yang diambil dari meta dtk:*. kanal.id pakai meta PLAIN 'kanalid'.
+  // grup article/page ada di event pageview.
+  function ogp(n) { var m = document.querySelector('meta[property="' + n + '"]'); return m && m.content ? m.content : ''; }
+
+  var SEARCH_QUERY = new URLSearchParams(window.location.search).get('query') || '';
+  var inp = document.querySelector('input[name="query"]');
+  if (inp && inp.value !== '') { SEARCH_QUERY = inp.value; }
+  SEARCH_QUERY = SEARCH_QUERY.replace(/[^a-zA-Z0-9 ]/g, '');
+  // sama seperti click: from.search_page cuma bermakna di halaman hasil pencarian
+  var SEARCH_PAGENUM = SEARCH_QUERY ? (new URLSearchParams(window.location.search).get('page') || '1') : '';
+
+  var PLATFORM = meta('platform');
+  if (!PLATFORM) {
+    PLATFORM = /Android|iPhone|iPad|iPod|Mobile|Opera Mini|IEMobile|Windows Phone/i.test(navigator.userAgent) ? 'mobile' : 'desktop';
+  }
+  var SITE_NAME = ogp('og:site_name') || 'detikcom';
+  var KANAL = '{{kanalNama - segmen kanalid}}';
+  if (!KANAL || KANAL.charAt(0) === '{') { KANAL = 'detikcom'; }
+  var ARTICLE_ID = meta('articleid') || '';
+  var KANAL_ID = meta('kanalid');
+
+  // Whitelist IMPRESSION_TAGS — replika persis dari legacy tag 741 (El, 2026-10-09):
+  // panel di luar daftar ini TIDAK dikirim show-nya. '*' = wildcard prefix
+  // (searchresultrelevansi_* mencocokkan searchresultrelevansi_1, dst).
+  var IMPRESSION_TAGS = {
+    "aiexplainer": true,
+    "aiexplainer_*": true,
+    "artikelrekomendasi": true,
+    "bacajuga": true,
+    "beritarekomendasi": true,
+    "beritaterkait": true,
+    "boxartikelterpopuler": true,
+    "boxberitautama": true,
+    "boxdetiknetwork": true,
+    "boxfoto": true,
+    "boxflash": true,
+    "boxhyperlocalcontent": true,
+    "boxkomentarterbanyak": true,
+    "boxrekomendasi": true,
+    "boxrekomendasisticky": true,
+    "boxrekomendit": true,
+    "boxtagpopuler": true,
+    "boxvideorekomendasi": true,
+    "boxvideoterbaru": true,
+    "boxvideoterpopuler": true,
+    "headline": true,
+    "newsfeed": true,
+    "searchresultrelevansi_*": true,
+    "searchresultrelevansi": true,
+    "searchresultterbaru_*": true,
+    "searchresultterbaru": true,
+    "searchresultterbarufoto": true,
+    "searchresultterbarufoto_*": true,
+    "searchresultterbaruvideo": true,
+    "searchresultterbaruvideo_*": true,
+    "searchresultterbaruvideovertikal": true,
+    "searchresultterbaruvideovertikal_*": true,
+    "tag": true,
+    "newsfeedrekomendasi": true,
+    "boxpilihanredaksi": true
+  };
+
+  // Empty {} means track all SPM_EVT values.
+  var HAS_IMPRESSION_FILTER = Object.keys(IMPRESSION_TAGS).length > 0;
+
+  var WILDCARD_TAGS = [];
+  for (var wlk in IMPRESSION_TAGS) {
+    if (IMPRESSION_TAGS.hasOwnProperty(wlk) && IMPRESSION_TAGS[wlk] === true && wlk.charAt(wlk.length - 1) === '*') {
+      WILDCARD_TAGS.push(wlk.slice(0, -1));
+    }
+  }
+  function shouldTrackShow(spmEvt) {
+    if (!spmEvt) { return false; }
+    if (!HAS_IMPRESSION_FILTER) { return true; }
+    if (IMPRESSION_TAGS[spmEvt] === true) { return true; }
+    for (var wi = 0; wi < WILDCARD_TAGS.length; wi++) {
+      if (spmEvt.indexOf(WILDCARD_TAGS[wi]) === 0) { return true; }
+    }
+    return false;
+  }
+
+  // Dedupe level DOC-ID (El, 2026-10-09): page me-render widget rekomendasi dalam beberapa
+  // copy identik (desktop/A-B) — artikel sama bisa ada di 2+ elemen. Legacy tag 741 dedup
+  // per (evt, dtr-id) jadi cuma 1 show; elemen TANPA dtr-id tetap di-fire per elemen
+  // (perilaku __noId_ legacy). Tanpa ini volume show dobel -> CTR drop.
+  var SEEN_DOC = {};
+
+  function cssVisible(el) {
+    var node = el;
+    while (node && node.nodeType === 1 && node !== document.body) {
+      var s = window.getComputedStyle ? window.getComputedStyle(node) : null;
+      if (s && (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0)) { return false; }
+      node = node.parentElement;
+    }
+    return true;
+  }
+
+  function inViewport(el) {
+    if (!el.getBoundingClientRect) { return false; }
+    var r = el.getBoundingClientRect();
+    if (!r || (r.top === 0 && r.bottom === 0 && r.left === 0 && r.right === 0)) { return false; }
+    return r.top >= 0 && r.bottom <= (window.innerHeight || 0);
+  }
+
+  function spmOf(evtStripped, order, src, ttl, sec) {
+    // format spm impression = meniru tag 535 "Impression detik Analitik" (jangan diubah artinya)
+    var spmEvt = SEARCH_QUERY ? evtStripped + '_' + SEARCH_PAGENUM : ((evtStripped === 'header' && sec) ? sec.replace(/\s+/g, '') : evtStripped);
+    var spm = PLATFORM + '$##$' + SITE_NAME + '$##$' + spmEvt + '$##$' + order;
+    if (src) { spm = spm + '$##$' + src; }
+    if (SEARCH_QUERY) { spm = spm + '$##$' + SEARCH_QUERY; }
+    if (evtStripped === 'boxtagpopuler' && ttl) { spm = spm + '$##$' + ttl; }
+    return spm;
+  }
+
+  function fire(el) {
+    if (!el.getAttribute || !el.getAttribute('dtr-evt')) { return; }
+    var evt = el.getAttribute('dtr-evt') || '';
+    var evtStripped = evt.replace(/\s+/g, '');
+    var sec = el.getAttribute('dtr-sec') || '';
+
+    // FIX: filter menggunakan FINAL SPM_EVT,
+    // sama seperti nama event yang dibuat oleh spmOf().
+    var SPM_EVT = SEARCH_QUERY
+      ? evtStripped + '_' + SEARCH_PAGENUM
+      : ((evtStripped === 'header' && sec) ? sec.replace(/\s+/g, '') : evtStripped);
+
+    if (!shouldTrackShow(SPM_EVT)) { return; }
+    if (el.getAttribute('dtr-imp')) { return; }
+    var docId = el.getAttribute('dtr-id') || '';
+    var dkey = evtStripped + '||' + docId;
+    if (docId && SEEN_DOC[dkey]) { return; }
+    if (!inViewport(el) || !cssVisible(el)) { return; }
+    if (typeof detikBigDataSdk === 'undefined' || !detikBigDataSdk.collectEvent) { return; }
+
+    el.setAttribute('dtr-imp', '1');   // dedupe: satu impression per elemen per pageview
+    if (docId) { SEEN_DOC[dkey] = true; }   // dedupe per artikel (semantik legacy 741)
+    var act = el.getAttribute('dtr-act') || '';
+    var idx = el.getAttribute('dtr-idx') || '';
+    var ttl = el.getAttribute('dtr-ttl') || '';
+    var src = el.getAttribute('dtr-src') || '';
+    if (!act) { act = evt; }
+    // order: dtr-idx kalau ada, kalau nggak '1' — meniru perilaku tag 535
+    var order = idx || '1';   
+
+    // ==========================================================
+    // RECOMMENDATION A/B TEST
+    // ==========================================================
+    // Read the assignment from the Recommendation SDK.
+    //
+    // The new SDK supports multiple experiments.
+    //
+    // window.dsrecExperiments is mapped by recommendation key:
+    //
+    // {
+    //   newsfeed: {
+    //     status: "assigned",
+    //     experimentId: "...",
+    //     experimentName: "...",
+    //     assignedModel: "modelA"
+    //   },
+    //   detail: {
+    //     status: "assigned",
+    //     experimentId: "...",
+    //     experimentName: "...",
+    //     assignedModel: "modelB"
+    //   }
+    // }
+    //
+    // This impression tag does NOT calculate the assignment.
+    // ==========================================================
+
+    var collectData = {
+        evt: {
+          cat: evt,
+          act: 'show ' + act,
+          lab: ttl || evt,
+          idx: idx,
+          src: src
+        },
+        // standalone (grup '_' di sheet -> env)
+        env: PLATFORM,
+        knl: { id: KANAL_ID, nm: KANAL },
+        to: { id: docId, url: el.href || '' },
+        fr: {
+          id: ARTICLE_ID,
+          url: window.location.href,
+          knl: KANAL,
+          spg: SEARCH_PAGENUM,
+          sqr: SEARCH_QUERY
+        },
+        // legacy top-level — hapus kalau downstream sudah pindah ke to.id / from.id
+        doc_id: docId,
+        enter_from_doc_id: ARTICLE_ID,
+        spm: spmOf(evtStripped, order, src, ttl, sec)
+    };
+
+    // ==========================================================
+    // RECOMMENDATION A/B TEST
+    // ==========================================================
+    // Read experiment information directly from the tracked element.
+    //
+    // dtr-src = assigned model (tracking_rec)
+    // dtr-sec = experiment name (experiment_name)
+    //
+    // Only attach abt when both attributes are present.
+    // Non-experiment events keep their existing payload structure.
+    // ==========================================================
+
+    var experimentName = sec;
+    var assignedModel = src;
+
+    if (experimentName && assignedModel) {
+        collectData.abt = {
+            exp: experimentName,
+            var: assignedModel
+        };
+    }
+
+    // struktur NESTED sesuai sheet mapping (grup article/page ada di pageview).
+    try {
+        detikBigDataSdk.collectEvent('show', collectData);
+    } catch (err) {
+      el.removeAttribute('dtr-imp');
+
+      // Reset document-level deduplication so a later scan can retry.
+      if (docId) {
+        delete SEEN_DOC[dkey];
+      }
+
+      console.log('Collect Event Error:', err);
+    }
+  }
+
+  function scan() {
+    var els = document.querySelectorAll('[dtr-evt]');
+    for (var i = 0; i < els.length; i++) { fire(els[i]); }
+  }
+
+  // ============================================================
+  // GLOBAL DYNAMIC IMPRESSION OBSERVER
+  // ============================================================
+  // Detects impression elements that are added or updated later.
+  //
+  // Handles:
+  // 1. New elements inserted into the DOM with dtr-evt
+  // 2. dtr-evt added/changed on an existing element
+  //
+  // The detected element is passed to the existing fire() function,
+  // so all existing:
+  // - IMPRESSION_TAGS filtering
+  // - SPM_EVT generation
+  // - visibility checking
+  // - viewport checking
+  // - dtr-imp deduplication
+  // - Recommendation A/B assignment
+  // - collectEvent('show')
+  // logic remains unchanged.
+  // ============================================================
+  var dynamicImpressionObserver = new MutationObserver(function (mutations) {
+
+      mutations.forEach(function (mutation) {
+
+          // ----------------------------------------------------
+          // CASE 1:
+          // A new DOM node was inserted.
+          // ----------------------------------------------------
+          if (mutation.type === 'childList') {
+
+              for (var i = 0; i < mutation.addedNodes.length; i++) {
+
+                  var node = mutation.addedNodes[i];
+
+                  // Ignore text nodes, comments, etc.
+                  if (node.nodeType !== 1) {
+                      continue;
+                  }
+
+                  // The inserted node itself has dtr-evt
+                  if (node.hasAttribute('dtr-evt')) {
+                      queueDynamicImpressionElement(node);
+                  }
+
+                  // Or dtr-evt exists somewhere inside
+                  // the newly inserted node.
+                  var children = node.querySelectorAll
+                      ? node.querySelectorAll('[dtr-evt]')
+                      : [];
+
+                  for (var j = 0; j < children.length; j++) {
+                      queueDynamicImpressionElement(children[j]);
+                  }
+              }
+          }
+
+          // ----------------------------------------------------
+          // CASE 2:
+          // An existing element receives or changes dtr-evt.
+          // ----------------------------------------------------
+          if (
+              mutation.type === 'attributes' &&
+              mutation.attributeName === 'dtr-evt'
+          ) {
+
+              var element = mutation.target;
+
+              if (
+                  element &&
+                  element.nodeType === 1 &&
+                  element.hasAttribute('dtr-evt')
+              ) {
+                  queueDynamicImpressionElement(element);
+              }
+          }
+
+      });
+
+  });
+
+  function queueDynamicImpressionElement(element) {
+
+      if (!element || element.nodeType !== 1) {
+          return;
+      }
+
+      // Wait until the DOM update is complete before checking
+      // viewport / visibility / attributes.
+      setTimeout(function () {
+          fire(element);
+      }, 0);
+  }
+
+  // Start observing the entire document.
+  //
+  // childList:
+  // Detect newly inserted DOM elements.
+  //
+  // subtree:
+  // Detect changes anywhere inside the document.
+  //
+  // attributes:
+  // Detect dtr-evt being added/changed.
+  //
+  // attributeFilter:
+  // Only observe dtr-evt changes to avoid unnecessary callbacks.
+  dynamicImpressionObserver.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['dtr-evt']
+  });
+
+  var ticking = false;
+  function onScroll() {
+    if (ticking) { return; }
+    ticking = true;
+    setTimeout(function () { ticking = false; scan(); }, 200);
+  }
+
+  window.addEventListener('scroll', onScroll);
+  window.addEventListener('resize', onScroll);
+  scan();
+  // ponytail: cuma scan awal + scroll/resize + 1 delayed rescan. Elemen yang di-inject
+  // belakangan (loadmore/ajax) nggak ketangkep -> tambah MutationObserver kalau perlu.
+  setTimeout(scan, 1000);
+})();
+</script>

@@ -4,7 +4,7 @@ This Google Sheets snapshot preserves the supplied tab names and values. Raw dat
 
 ## Raw Data
 
-This sheet feeds the workbook calculations. The [JSON converter](monitoring-report-import.md#convert-daily-csv-folders-into-inbox-json) reads CSV exports of the calculated sheets. Keep Raw Data in the source workbook.
+This sheet feeds the workbook calculations. The [JSON converter](monitoring-report-import.md#convert-daily-csv-folders-into-inbox-json) reads CSV exports of the calculated sheets. For the scheduled path, [export Raw Data directly as CSV](monitoring-report-import.md#schedule-one-raw-data-csv-per-day).
 
 Each row groups events by date, hour, visitor, experiment, variant, channel and placement. Keep `visitor_id` as text when importing the data.
 
@@ -66,11 +66,11 @@ Observed share divides each model's exposed users by the experiment's 235,988 ex
 
 The current CSV export adds a `Placements` column. The converter uses it as `eventKey` to filter hourly CTR by placement. The historical sample below shows the earlier model-level rows. This tab displays CTR as a decimal. For example, 27 clicks from 2,564 impressions gives approximately 1.053%.
 
-| Date & Time | Experiment ID | Model | Impressions | Clicks | CTR |
-| --- | --- | --- | --- | --- | --- |
-| 12/9/2026 0:00:00 | Rekomendasi | model | 2564 | 27 | 0.01053042122 |
-| 12/9/2026 0:00:00 | Rekomendasi | modelB | 11764 | 514 | 0.04369262156 |
-| 12/9/2026 0:00:00 | Rekomendasi | modelA | 18702 | 883 | 0.04721420169 |
+| Date & Time | Experiment ID | Model | Placement | Impressions | Clicks | CTR |
+| --- | --- | --- | --- | --- | --- | --- |
+| 12/9/2026 0:00:00 | Rekomendasi | model | artikelrekomendasi | 598 | 25 | 0.03544127867 |
+| 12/9/2026 0:00:00 | Rekomendasi | modelB | beritarekomendasi | 3754 | 60 | 0.04913294798 |
+| 12/9/2026 0:00:00 | Rekomendasi | modelA | beritarekomendasi | 5922 | 121 | 0.05191873589 |
 
 ## Reconciliation notes
 

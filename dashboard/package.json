@@ -12,6 +12,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "convert:monitoring": "python3 server/import/convert-monitoring-csv.py",
+    "import:monitoring:raw": "python3 server/import/convert-monitoring-csv.py raw",
     "import:monitoring": "node server/import/import-monitoring-report.js",
     "import:monitoring:batch": "node server/import/import-monitoring-batch.js"
   },

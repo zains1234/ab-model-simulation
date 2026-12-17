@@ -1,0 +1,7 @@
+Placement,Experiment ID,Model,Exposed User,Impressions,Clicks,CTR
+artikelrekomendasi,Rekomendasi,model,1134,21642,970,4.482025691%
+beritarekomendasi,Rekomendasi,modelA,50428,289903,8064,2.781620059%
+beritarekomendasi,Rekomendasi,modelB,33505,192956,5227,2.70890773%
+boxrekomendasi,Rekomendasi,modelB,70960,812600,34281,4.218680778%
+boxrekomendasi,Rekomendasi,modelA,106433,1216461,50113,4.119573089%
+boxrekomendasisticky,Rekomendasi,model,41716,316109,865,0.2736397888%

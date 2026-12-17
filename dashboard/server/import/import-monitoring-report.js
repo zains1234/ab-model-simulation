@@ -5,6 +5,7 @@ const { readFileSync, statSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { parseEnv } = require('node:util');
 const { validateReport } = require('./validate-monitoring-report');
+const { periodLength, schemaVersion, scope: reportScope } = require('../monitoring-elasticsearch');
 
 const USAGE = 'Usage: npm run import:monitoring -- /path/to/report.json [--apply]';
 const DASHBOARD_ENV = resolve(__dirname, '../../.env.import');
@@ -34,8 +35,7 @@ function targetUrl(value, label) {
   return url.href.replace(/\/$/, '');
 }
 
-async function importReport(input, { env, apply = false, request = fetch }) {
-  const report = validateReport(input);
+function importConnection(env, request) {
   const write = targetUrl(env.MONITORING_IMPORT_INDEX_URL, 'MONITORING_IMPORT_INDEX_URL');
   const read = env.MONITORING_IMPORT_SEARCH_TARGET_URL
     ? targetUrl(env.MONITORING_IMPORT_SEARCH_TARGET_URL, 'MONITORING_IMPORT_SEARCH_TARGET_URL') : write;
@@ -52,16 +52,16 @@ async function importReport(input, { env, apply = false, request = fetch }) {
     method, headers, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(10000)
   });
 
-  const { experimentName, configVersion, scope, startDate, endDate } = report;
-  const key = [experimentName, configVersion, scope, startDate, endDate];
-  const id = createHash('sha256').update(JSON.stringify(key)).digest('hex');
-  const filter = Object.entries({ 'experimentName.keyword': experimentName, configVersion, scope, startDate, endDate })
-    .map(([field, value]) => ({ term: { [field]: value } }));
+  return { write, read, send };
+}
+
+async function findMatchingReports({ write, read, send }, fields, size) {
+  const filter = Object.entries(fields).map(([field, value]) => ({ term: { [field]: value } }));
   // Check the destination as well as the read alias if they differ.
   const hits = new Map();
   for (const target of new Set([write, read])) {
     const response = await send(`${target}/_search`, 'POST', {
-      size: 2, _source: false, track_total_hits: false, query: { bool: { filter } }
+      size, _source: false, track_total_hits: false, query: { bool: { filter } }
     });
     if (!response.ok) throw new Error(`Elasticsearch duplicate check failed (HTTP ${response.status}).`);
     const result = await response.json();
@@ -70,11 +70,33 @@ async function importReport(input, { env, apply = false, request = fetch }) {
     }
     for (const hit of result.hits.hits) hits.set(JSON.stringify([hit._index, hit._id]), hit._id);
   }
+  return hits;
+}
+
+async function reportExistsForDay(experimentName, date, { env, request = fetch }) {
+  if (!experimentName?.trim() || periodLength(date, date) !== 1) {
+    throw new Error('Expected an experiment name and one valid WIB date.');
+  }
+  const hits = await findMatchingReports(importConnection(env, request), {
+    'experimentName.keyword': experimentName, scope: reportScope, schemaVersion, startDate: date, endDate: date
+  }, 1);
+  return hits.size > 0;
+}
+
+async function importReport(input, { env, apply = false, request = fetch }) {
+  const report = validateReport(input);
+  const connection = importConnection(env, request);
+  const { experimentName, configVersion, scope, startDate, endDate } = report;
+  const key = [experimentName, configVersion, scope, startDate, endDate];
+  const id = createHash('sha256').update(JSON.stringify(key)).digest('hex');
+  const hits = await findMatchingReports(connection, {
+    'experimentName.keyword': experimentName, configVersion, scope, startDate, endDate
+  }, 2);
   if (hits.size > 1) throw new Error('Multiple matching reports exist. Ask the data team to reconcile them before importing.');
   if (hits.size === 1) return { status: 'already exists', id: hits.values().next().value, startDate };
   if (!apply) return { status: 'ready to create (dry run)', id, startDate };
 
-  const created = await send(`${write}/_create/${id}`, 'PUT', report);
+  const created = await connection.send(`${connection.write}/_create/${id}`, 'PUT', report);
   if (created.status === 409) return { status: 'already exists', id, startDate };
   if (!created.ok) throw new Error(`Elasticsearch create failed (HTTP ${created.status}).`);
   return { status: 'created', id, startDate };
@@ -96,6 +118,11 @@ async function main(args) {
     console.log(USAGE);
     return;
   }
+  if (args[0] === '--check-day' && args.length === 3) {
+    const exists = await reportExistsForDay(args[1], args[2], { env: importSettings() });
+    console.log(JSON.stringify({ exists }));
+    return;
+  }
   const [file, option] = args;
   if (!file || file.startsWith('--') || args.length > 2 || (option !== undefined && option !== '--apply')) {
     throw new Error(USAGE);
@@ -112,4 +139,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { importReport, importSettings, readReportFile };
+module.exports = { importReport, importSettings, readReportFile, reportExistsForDay };

@@ -38,6 +38,8 @@ Open Simulation for a named experiment. The browser resolves its CDN or TEMP set
 3. The converter writes one aggregate JSON file per WIB day into the private import inbox. It skips existing outputs. The report contains the experiment name and version, metadata, date window, and counts. No visitor IDs are needed by the dashboard.
 4. Run the importer in dry-run mode. It checks the report structure and count reconciliation and looks up the date window and experiment version in Elasticsearch. Apply mode uses a create-only request with a stable document ID. Batch mode validates dates from filenames and reports created, skipped, ready, and failed counts.
 
+For a scheduled job, the [raw CSV command](monitoring-report-import.md#schedule-one-raw-data-csv-per-day) calculates the aggregate directly and calls the same importer.
+
 ### Flow 4 — Read and display monitoring
 
 1. `GET /api/monitoring/experiments` combines active experiment versions from the CDN and published versions from Elasticsearch. The list can include an active version that has no report for the selected dates.
@@ -85,20 +87,23 @@ The following tables group named functions and named methods by file. The variab
 
 | Function | Parameters | Purpose |
 | --- | --- | --- |
-| [csv_path](server/import/convert-monitoring-csv.py#L23) | `directory, sheet` | Build the expected export path for one date folder and sheet name. |
-| [matching_rows](server/import/convert-monitoring-csv.py#L27) | `directory, sheet, fields, name, optional` | Validate CSV headers and yield stripped rows for the selected experiment. |
-| [redirect_request](server/import/convert-monitoring-csv.py#L45) | `self, req, fp, code, msg, headers, newurl` | Decline redirects on requests for production CDN configuration. |
-| [cdn_json](server/import/convert-monitoring-csv.py#L49) | `url` | Fetch and decode a CDN JSON document with a timeout. |
-| [load_experiment](server/import/convert-monitoring-csv.py#L54) | `name` | Resolve the selected active manifest entry or an explicit versioned CDN URL and extract experiment settings. |
-| [apply_workbook_configuration](server/import/convert-monitoring-csv.py#L84) | `directory, experiment` | Check the CSV's model names, weights and any version, then attach its baseline. |
-| [whole_number](server/import/convert-monitoring-csv.py#L113) | `value` | Parse a nonnegative integral count within JavaScript's safe integer range. |
-| [row_date](server/import/convert-monitoring-csv.py#L122) | `value` | Parse a date from accepted Daily Exposure Share formats. |
-| [source_checksum](server/import/convert-monitoring-csv.py#L131) | `paths` | Hash ordered export filenames and file content digests. |
-| [exactly_one](server/import/convert-monitoring-csv.py#L140) | `rows, label` | Require a single matching row and return it. |
-| [event_counts](server/import/convert-monitoring-csv.py#L147) | `row` | Read the Impressions and Clicks columns into the report's count names. |
-| [hourly_counts](server/import/convert-monitoring-csv.py#L151) | `directory, name, day, model_totals, placements` | Read hourly CSV rows, reconcile totals and build 24 UTC timestamps for the WIB day. |
-| [convert](server/import/convert-monitoring-csv.py#L203) | `directory, day, experiment` | Join one date folder's aggregate sheets into one import-ready report. |
-| [main](server/import/convert-monitoring-csv.py#L259) | None | Read command arguments or input folders, run the command and report its outcome. |
+| [csv_path](server/import/convert-monitoring-csv.py#L27) | `directory, sheet` | Build the expected export path for one date folder and sheet name. |
+| [matching_rows](server/import/convert-monitoring-csv.py#L31) | `directory, sheet, fields, name, optional` | Validate CSV headers and yield stripped rows for the selected experiment. |
+| [redirect_request](server/import/convert-monitoring-csv.py#L49) | `self, req, fp, code, msg, headers, newurl` | Decline redirects on requests for production CDN configuration. |
+| [cdn_json](server/import/convert-monitoring-csv.py#L53) | `url` | Fetch and decode a CDN JSON document with a timeout. |
+| [load_experiment](server/import/convert-monitoring-csv.py#L58) | `name` | Resolve the selected active manifest entry or an explicit versioned CDN URL and extract experiment settings. |
+| [apply_workbook_configuration](server/import/convert-monitoring-csv.py#L88) | `directory, experiment` | Check the CSV's model names, weights and any version, then attach its baseline. |
+| [whole_number](server/import/convert-monitoring-csv.py#L117) | `value` | Parse a nonnegative integral count within JavaScript's safe integer range. |
+| [row_date](server/import/convert-monitoring-csv.py#L126) | `value` | Parse a date from accepted Daily Exposure Share formats. |
+| [source_checksum](server/import/convert-monitoring-csv.py#L135) | `paths` | Hash ordered export filenames and file content digests. |
+| [exactly_one](server/import/convert-monitoring-csv.py#L146) | `rows, label` | Require a single matching row and return it. |
+| [event_counts](server/import/convert-monitoring-csv.py#L153) | `row` | Read the Impressions and Clicks columns into the report's count names. |
+| [hourly_counts](server/import/convert-monitoring-csv.py#L157) | `directory, name, day, model_totals, placements` | Read hourly CSV rows, reconcile totals and build 24 UTC timestamps for the WIB day. |
+| [convert](server/import/convert-monitoring-csv.py#L209) | `directory, day, experiment` | Join one date folder's aggregate sheets into one import-ready report. |
+| [main](server/import/convert-monitoring-csv.py#L396) | None | Read command arguments or input folders, run the command and report its outcome. |
+| [convert_raw](server/import/convert-monitoring-csv.py#L265) | `path, day, experiment, events` | Aggregate one documented raw CSV into distinct audience counts and placement-level hourly event totals. |
+| [raw_main](server/import/convert-monitoring-csv.py#L360) | `args` | Prepare and atomically publish the local aggregate file, then run the existing single-report importer. |
+
 
 ### [server/import/import-monitoring-batch.js](server/import/import-monitoring-batch.js)
 
@@ -419,248 +424,248 @@ Each source link points to the declaration. The snippet shows the initializer wh
 
 | Binding | How it gets its value |
 | --- | --- |
-| [csv](server/import/convert-monitoring-csv.py#L3) (Import) | `import csv` |
-| [datetime](server/import/convert-monitoring-csv.py#L4) (Import) | `from datetime import datetime, timedelta` |
-| [timedelta](server/import/convert-monitoring-csv.py#L4) (Import) | `from datetime import datetime, timedelta` |
-| [Decimal](server/import/convert-monitoring-csv.py#L5) (Import) | `from decimal import Decimal, InvalidOperation` |
-| [InvalidOperation](server/import/convert-monitoring-csv.py#L5) (Import) | `from decimal import Decimal, InvalidOperation` |
-| [hashlib](server/import/convert-monitoring-csv.py#L6) (Import) | `import hashlib` |
-| [json](server/import/convert-monitoring-csv.py#L7) (Import) | `import json` |
-| [os](server/import/convert-monitoring-csv.py#L8) (Import) | `import os` |
-| [Path](server/import/convert-monitoring-csv.py#L9) (Import) | `from pathlib import Path` |
-| [re](server/import/convert-monitoring-csv.py#L10) (Import) | `import re` |
-| [sys](server/import/convert-monitoring-csv.py#L11) (Import) | `import sys` |
-| [urljoin](server/import/convert-monitoring-csv.py#L12) (Import) | `from urllib.parse import urljoin, urlsplit` |
-| [urlsplit](server/import/convert-monitoring-csv.py#L12) (Import) | `from urllib.parse import urljoin, urlsplit` |
-| [HTTPRedirectHandler](server/import/convert-monitoring-csv.py#L13) (Import) | `from urllib.request import HTTPRedirectHandler, build_opener` |
-| [build_opener](server/import/convert-monitoring-csv.py#L13) (Import) | `from urllib.request import HTTPRedirectHandler, build_opener` |
-| [IMPORT](server/import/convert-monitoring-csv.py#L16) (Assignment) | `Path(__file__).resolve().parent` |
-| [DATA](server/import/convert-monitoring-csv.py#L17) (Assignment) | `IMPORT.parents[2] / "data"` |
-| [INBOX](server/import/convert-monitoring-csv.py#L18) (Assignment) | `IMPORT / "inbox"` |
-| [MANIFEST_URL](server/import/convert-monitoring-csv.py#L19) (Assignment) | `"https://cdn.detik.net.id/analytic-model/config/production/index.json"` |
-| [DATE_FOLDER](server/import/convert-monitoring-csv.py#L20) (Assignment) | `re.compile(r"\d{2}-\d{2}-\d{4}")` |
+| [csv](server/import/convert-monitoring-csv.py#L4) (Import) | `import csv` |
+| [datetime](server/import/convert-monitoring-csv.py#L6) (Import) | `from datetime import datetime, timedelta` |
+| [timedelta](server/import/convert-monitoring-csv.py#L6) (Import) | `from datetime import datetime, timedelta` |
+| [Decimal](server/import/convert-monitoring-csv.py#L7) (Import) | `from decimal import Decimal, InvalidOperation` |
+| [InvalidOperation](server/import/convert-monitoring-csv.py#L7) (Import) | `from decimal import Decimal, InvalidOperation` |
+| [hashlib](server/import/convert-monitoring-csv.py#L8) (Import) | `import hashlib` |
+| [json](server/import/convert-monitoring-csv.py#L9) (Import) | `import json` |
+| [os](server/import/convert-monitoring-csv.py#L10) (Import) | `import os` |
+| [Path](server/import/convert-monitoring-csv.py#L11) (Import) | `from pathlib import Path` |
+| [re](server/import/convert-monitoring-csv.py#L12) (Import) | `import re` |
+| [sys](server/import/convert-monitoring-csv.py#L14) (Import) | `import sys` |
+| [urljoin](server/import/convert-monitoring-csv.py#L16) (Import) | `from urllib.parse import urljoin, urlsplit` |
+| [urlsplit](server/import/convert-monitoring-csv.py#L16) (Import) | `from urllib.parse import urljoin, urlsplit` |
+| [HTTPRedirectHandler](server/import/convert-monitoring-csv.py#L17) (Import) | `from urllib.request import HTTPRedirectHandler, build_opener` |
+| [build_opener](server/import/convert-monitoring-csv.py#L17) (Import) | `from urllib.request import HTTPRedirectHandler, build_opener` |
+| [IMPORT](server/import/convert-monitoring-csv.py#L20) (Assignment) | `Path(__file__).resolve().parent` |
+| [DATA](server/import/convert-monitoring-csv.py#L21) (Assignment) | `IMPORT.parents[2] / "data"` |
+| [INBOX](server/import/convert-monitoring-csv.py#L22) (Assignment) | `IMPORT / "inbox"` |
+| [MANIFEST_URL](server/import/convert-monitoring-csv.py#L23) (Assignment) | `"https://cdn.detik.net.id/analytic-model/config/production/index.json"` |
+| [DATE_FOLDER](server/import/convert-monitoring-csv.py#L24) (Assignment) | `re.compile(r"\d{2}-\d{2}-\d{4}")` |
 
 #### csv_path
 
 | Binding | How it gets its value |
 | --- | --- |
-| [directory](server/import/convert-monitoring-csv.py#L23) (Parameter) | Directory to inspect, convert or import. |
-| [sheet](server/import/convert-monitoring-csv.py#L23) (Parameter) | Input supplied by the caller. |
+| [directory](server/import/convert-monitoring-csv.py#L27) (Parameter) | Directory to inspect, convert or import. |
+| [sheet](server/import/convert-monitoring-csv.py#L27) (Parameter) | Input supplied by the caller. |
 
 #### matching_rows
 
 | Binding | How it gets its value |
 | --- | --- |
-| [directory](server/import/convert-monitoring-csv.py#L27) (Parameter) | Directory to inspect, convert or import. |
-| [sheet](server/import/convert-monitoring-csv.py#L27) (Parameter) | Input supplied by the caller. |
-| [fields](server/import/convert-monitoring-csv.py#L27) (Parameter) | Input supplied by the caller. |
-| [name](server/import/convert-monitoring-csv.py#L27) (Parameter) | Name used for the current lookup or label. |
-| [optional](server/import/convert-monitoring-csv.py#L27) (Parameter) | Input supplied by the caller. |
-| [path](server/import/convert-monitoring-csv.py#L28) (Assignment) | `csv_path(directory, sheet)` |
-| [stream](server/import/convert-monitoring-csv.py#L29) (Context value) | `path.open(encoding="utf-8-sig", newline="") as stream:` |
-| [reader](server/import/convert-monitoring-csv.py#L30) (Assignment) | `csv.DictReader(stream, strict=True)` |
-| [columns](server/import/convert-monitoring-csv.py#L31) (Assignment) | `{header.strip().casefold(): header for header in (reader.fieldnames or [])}` |
-| [header](server/import/convert-monitoring-csv.py#L31) (Loop value) | `reader.fieldnames or [])}` |
-| [missing](server/import/convert-monitoring-csv.py#L32) (Assignment) | `field for field in fields if field.casefold() not in columns]` |
-| [field](server/import/convert-monitoring-csv.py#L32) (Loop value) | `fields if field.casefold() not in columns]` |
-| [selected](server/import/convert-monitoring-csv.py#L35) (Assignment) | `*fields, *(field for field in optional if field.casefold() in columns))` |
-| [field](server/import/convert-monitoring-csv.py#L35) (Loop value) | `optional if field.casefold() in columns))` |
-| [raw](server/import/convert-monitoring-csv.py#L36) (Loop value) | `reader:` |
-| [value](server/import/convert-monitoring-csv.py#L37) (Loop value) | Value being validated, displayed, or transformed. `raw.values()):` |
-| [row](server/import/convert-monitoring-csv.py#L39) (Assignment) | Current record being validated or rendered. `{field: raw[columns[field.casefold()]].strip() for field in selected}` |
-| [field](server/import/convert-monitoring-csv.py#L39) (Loop value) | `selected}` |
+| [directory](server/import/convert-monitoring-csv.py#L31) (Parameter) | Directory to inspect, convert or import. |
+| [sheet](server/import/convert-monitoring-csv.py#L31) (Parameter) | Input supplied by the caller. |
+| [fields](server/import/convert-monitoring-csv.py#L31) (Parameter) | Input supplied by the caller. |
+| [name](server/import/convert-monitoring-csv.py#L31) (Parameter) | Name used for the current lookup or label. |
+| [optional](server/import/convert-monitoring-csv.py#L31) (Parameter) | Input supplied by the caller. |
+| [path](server/import/convert-monitoring-csv.py#L32) (Assignment) | `csv_path(directory, sheet)` |
+| [stream](server/import/convert-monitoring-csv.py#L33) (Context value) | `path.open(encoding="utf-8-sig", newline="") as stream:` |
+| [reader](server/import/convert-monitoring-csv.py#L34) (Assignment) | `csv.DictReader(stream, strict=True)` |
+| [columns](server/import/convert-monitoring-csv.py#L35) (Assignment) | `{header.strip().casefold(): header for header in (reader.fieldnames or [])}` |
+| [header](server/import/convert-monitoring-csv.py#L35) (Loop value) | `reader.fieldnames or [])}` |
+| [missing](server/import/convert-monitoring-csv.py#L36) (Assignment) | `field for field in fields if field.casefold() not in columns]` |
+| [field](server/import/convert-monitoring-csv.py#L36) (Loop value) | `fields if field.casefold() not in columns]` |
+| [selected](server/import/convert-monitoring-csv.py#L39) (Assignment) | `*fields, *(field for field in optional if field.casefold() in columns))` |
+| [field](server/import/convert-monitoring-csv.py#L39) (Loop value) | `optional if field.casefold() in columns))` |
+| [raw](server/import/convert-monitoring-csv.py#L40) (Loop value) | `reader:` |
+| [value](server/import/convert-monitoring-csv.py#L41) (Loop value) | Value being validated, displayed, or transformed. `raw.values()):` |
+| [row](server/import/convert-monitoring-csv.py#L43) (Assignment) | Current record being validated or rendered. `{field: raw[columns[field.casefold()]].strip() for field in selected}` |
+| [field](server/import/convert-monitoring-csv.py#L43) (Loop value) | `selected}` |
 
 #### redirect_request
 
 | Binding | How it gets its value |
 | --- | --- |
-| [self](server/import/convert-monitoring-csv.py#L45) (Parameter) | Input supplied by the caller. |
-| [req](server/import/convert-monitoring-csv.py#L45) (Parameter) | Input supplied by the caller. |
-| [fp](server/import/convert-monitoring-csv.py#L45) (Parameter) | Input supplied by the caller. |
-| [code](server/import/convert-monitoring-csv.py#L45) (Parameter) | Input supplied by the caller. |
-| [msg](server/import/convert-monitoring-csv.py#L45) (Parameter) | Input supplied by the caller. |
-| [headers](server/import/convert-monitoring-csv.py#L45) (Parameter) | Input supplied by the caller. |
-| [newurl](server/import/convert-monitoring-csv.py#L45) (Parameter) | Input supplied by the caller. |
+| [self](server/import/convert-monitoring-csv.py#L49) (Parameter) | Input supplied by the caller. |
+| [req](server/import/convert-monitoring-csv.py#L49) (Parameter) | Input supplied by the caller. |
+| [fp](server/import/convert-monitoring-csv.py#L49) (Parameter) | Input supplied by the caller. |
+| [code](server/import/convert-monitoring-csv.py#L49) (Parameter) | Input supplied by the caller. |
+| [msg](server/import/convert-monitoring-csv.py#L49) (Parameter) | Input supplied by the caller. |
+| [headers](server/import/convert-monitoring-csv.py#L49) (Parameter) | Input supplied by the caller. |
+| [newurl](server/import/convert-monitoring-csv.py#L49) (Parameter) | Input supplied by the caller. |
 
 #### cdn_json
 
 | Binding | How it gets its value |
 | --- | --- |
-| [url](server/import/convert-monitoring-csv.py#L49) (Parameter) | Input supplied by the caller. |
-| [response](server/import/convert-monitoring-csv.py#L50) (Context value) | HTTP response returned by the server. `build_opener(NoRedirect()).open(url, timeout=5) as response:` |
+| [url](server/import/convert-monitoring-csv.py#L53) (Parameter) | Input supplied by the caller. |
+| [response](server/import/convert-monitoring-csv.py#L54) (Context value) | HTTP response returned by the server. `build_opener(NoRedirect()).open(url, timeout=5) as response:` |
 
 #### load_experiment
 
 | Binding | How it gets its value |
 | --- | --- |
-| [name](server/import/convert-monitoring-csv.py#L54) (Parameter) | Name used for the current lookup or label. |
-| [override](server/import/convert-monitoring-csv.py#L55) (Assignment) | `os.environ.get("MONITORING_CDN_EXPERIMENT_URL")` |
-| [entry](server/import/convert-monitoring-csv.py#L56) (Assignment) | `None` |
-| [url](server/import/convert-monitoring-csv.py#L58) (Assignment) | `override` |
-| [manifest](server/import/convert-monitoring-csv.py#L60) (Assignment) | Result of the indicated request. `cdn_json(MANIFEST_URL)` |
-| [entry](server/import/convert-monitoring-csv.py#L63) (Assignment) | `exactly_one((row for row in manifest["experiments"]` |
-| [row](server/import/convert-monitoring-csv.py#L63) (Loop value) | Current record being validated or rendered. `manifest["experiments"]` |
-| [url](server/import/convert-monitoring-csv.py#L65) (Assignment) | `urljoin(MANIFEST_URL, entry["config_url"])` |
-| [location](server/import/convert-monitoring-csv.py#L67) (Assignment) | `urlsplit(url)` |
-| [config](server/import/convert-monitoring-csv.py#L72) (Assignment) | Result of the indicated request. `cdn_json(url)` |
-| [experiment](server/import/convert-monitoring-csv.py#L76) (Assignment) | Experiment configuration or report metadata. `{key: config[key] for key in ("id", "name", "version", "status", "target")}` |
-| [key](server/import/convert-monitoring-csv.py#L76) (Loop value) | `"id", "name", "version", "status", "target")}` |
-| [row](server/import/convert-monitoring-csv.py#L77) (Loop value) | Current record being validated or rendered. `config["models"]]` |
-| [key](server/import/convert-monitoring-csv.py#L78) (Loop value) | `config["events"].items() if value["type"] == "experiment"]` |
-| [value](server/import/convert-monitoring-csv.py#L78) (Loop value) | Value being validated, displayed, or transformed. `config["events"].items() if value["type"] == "experiment"]` |
+| [name](server/import/convert-monitoring-csv.py#L58) (Parameter) | Name used for the current lookup or label. |
+| [override](server/import/convert-monitoring-csv.py#L59) (Assignment) | `os.environ.get("MONITORING_CDN_EXPERIMENT_URL")` |
+| [entry](server/import/convert-monitoring-csv.py#L60) (Assignment) | `None` |
+| [url](server/import/convert-monitoring-csv.py#L62) (Assignment) | `override` |
+| [manifest](server/import/convert-monitoring-csv.py#L64) (Assignment) | Result of the indicated request. `cdn_json(MANIFEST_URL)` |
+| [entry](server/import/convert-monitoring-csv.py#L67) (Assignment) | `exactly_one((row for row in manifest["experiments"]` |
+| [row](server/import/convert-monitoring-csv.py#L67) (Loop value) | Current record being validated or rendered. `manifest["experiments"]` |
+| [url](server/import/convert-monitoring-csv.py#L69) (Assignment) | `urljoin(MANIFEST_URL, entry["config_url"])` |
+| [location](server/import/convert-monitoring-csv.py#L71) (Assignment) | `urlsplit(url)` |
+| [config](server/import/convert-monitoring-csv.py#L76) (Assignment) | Result of the indicated request. `cdn_json(url)` |
+| [experiment](server/import/convert-monitoring-csv.py#L80) (Assignment) | Experiment configuration or report metadata. `{key: config[key] for key in ("id", "name", "version", "status", "target")}` |
+| [key](server/import/convert-monitoring-csv.py#L80) (Loop value) | `"id", "name", "version", "status", "target")}` |
+| [row](server/import/convert-monitoring-csv.py#L81) (Loop value) | Current record being validated or rendered. `config["models"]]` |
+| [key](server/import/convert-monitoring-csv.py#L82) (Loop value) | `config["events"].items() if value["type"] == "experiment"]` |
+| [value](server/import/convert-monitoring-csv.py#L82) (Loop value) | Value being validated, displayed, or transformed. `config["events"].items() if value["type"] == "experiment"]` |
 
 #### apply_workbook_configuration
 
 | Binding | How it gets its value |
 | --- | --- |
-| [directory](server/import/convert-monitoring-csv.py#L84) (Parameter) | Directory to inspect, convert or import. |
-| [experiment](server/import/convert-monitoring-csv.py#L84) (Parameter) | Experiment configuration or report metadata. |
-| [name](server/import/convert-monitoring-csv.py#L85) (Assignment) | Name used for the current lookup or label. `experiment["name"]` |
-| [configuration](server/import/convert-monitoring-csv.py#L86) (Assignment) | `list(matching_rows(directory, "Configuration",` |
-| [by_model](server/import/convert-monitoring-csv.py#L88) (Assignment) | `{row["Model"]: row for row in configuration}` |
-| [row](server/import/convert-monitoring-csv.py#L88) (Loop value) | Current record being validated or rendered. `configuration}` |
-| [expected](server/import/convert-monitoring-csv.py#L89) (Assignment) | `{model["name"] for model in experiment["models"]}` |
-| [model](server/import/convert-monitoring-csv.py#L89) (Loop value) | Model name or model row. `experiment["models"]}` |
-| [baselines](server/import/convert-monitoring-csv.py#L92) (Assignment) | `[]` |
-| [model](server/import/convert-monitoring-csv.py#L93) (Loop value) | Model name or model row. `experiment["models"]:` |
-| [row](server/import/convert-monitoring-csv.py#L94) (Assignment) | Current record being validated or rendered. `by_model[model["name"]]` |
-| [weight](server/import/convert-monitoring-csv.py#L97) (Assignment) | `row["Configured Weight"]` |
-| [percent](server/import/convert-monitoring-csv.py#L99) (Assignment) | `Decimal(weight.rstrip("%")) * (1 if weight.endswith("%") else 100)` |
+| [directory](server/import/convert-monitoring-csv.py#L88) (Parameter) | Directory to inspect, convert or import. |
+| [experiment](server/import/convert-monitoring-csv.py#L88) (Parameter) | Experiment configuration or report metadata. |
+| [name](server/import/convert-monitoring-csv.py#L89) (Assignment) | Name used for the current lookup or label. `experiment["name"]` |
+| [configuration](server/import/convert-monitoring-csv.py#L90) (Assignment) | `list(matching_rows(directory, "Configuration",` |
+| [by_model](server/import/convert-monitoring-csv.py#L92) (Assignment) | `{row["Model"]: row for row in configuration}` |
+| [row](server/import/convert-monitoring-csv.py#L92) (Loop value) | Current record being validated or rendered. `configuration}` |
+| [expected](server/import/convert-monitoring-csv.py#L93) (Assignment) | `{model["name"] for model in experiment["models"]}` |
+| [model](server/import/convert-monitoring-csv.py#L93) (Loop value) | Model name or model row. `experiment["models"]}` |
+| [baselines](server/import/convert-monitoring-csv.py#L96) (Assignment) | `[]` |
+| [model](server/import/convert-monitoring-csv.py#L97) (Loop value) | Model name or model row. `experiment["models"]:` |
+| [row](server/import/convert-monitoring-csv.py#L98) (Assignment) | Current record being validated or rendered. `by_model[model["name"]]` |
+| [weight](server/import/convert-monitoring-csv.py#L101) (Assignment) | `row["Configured Weight"]` |
+| [percent](server/import/convert-monitoring-csv.py#L103) (Assignment) | `Decimal(weight.rstrip("%")) * (1 if weight.endswith("%") else 100)` |
 
 #### whole_number
 
 | Binding | How it gets its value |
 | --- | --- |
-| [value](server/import/convert-monitoring-csv.py#L113) (Parameter) | Value being validated, displayed, or transformed. |
-| [number](server/import/convert-monitoring-csv.py#L116) (Assignment) | `int(value.partition(".")[0])` |
+| [value](server/import/convert-monitoring-csv.py#L117) (Parameter) | Value being validated, displayed, or transformed. |
+| [number](server/import/convert-monitoring-csv.py#L120) (Assignment) | `int(value.partition(".")[0])` |
 
 #### row_date
 
 | Binding | How it gets its value |
 | --- | --- |
-| [value](server/import/convert-monitoring-csv.py#L122) (Parameter) | Value being validated, displayed, or transformed. |
-| [pattern](server/import/convert-monitoring-csv.py#L123) (Loop value) | `"%Y-%m-%d", "%d/%m/%Y"):` |
+| [value](server/import/convert-monitoring-csv.py#L126) (Parameter) | Value being validated, displayed, or transformed. |
+| [pattern](server/import/convert-monitoring-csv.py#L127) (Loop value) | `"%Y-%m-%d", "%d/%m/%Y"):` |
 
 #### source_checksum
 
 | Binding | How it gets its value |
 | --- | --- |
-| [paths](server/import/convert-monitoring-csv.py#L131) (Parameter) | Input supplied by the caller. |
-| [digest](server/import/convert-monitoring-csv.py#L132) (Assignment) | `hashlib.sha256()` |
-| [path](server/import/convert-monitoring-csv.py#L133) (Loop value) | `sorted(paths):` |
-| [stream](server/import/convert-monitoring-csv.py#L134) (Context value) | `path.open("rb") as stream:` |
-| [file_digest](server/import/convert-monitoring-csv.py#L135) (Assignment) | `hashlib.sha256(stream.read())` |
+| [paths](server/import/convert-monitoring-csv.py#L135) (Parameter) | Input supplied by the caller. |
+| [digest](server/import/convert-monitoring-csv.py#L136) (Assignment) | `hashlib.sha256()` |
+| [path](server/import/convert-monitoring-csv.py#L137) (Loop value) | `sorted(paths):` |
+| [stream](server/import/convert-monitoring-csv.py#L138) (Context value) | `path.open("rb") as stream:` |
+| [file_digest](server/import/convert-monitoring-csv.py#L139) (Assignment) | `hashlib.sha256(stream.read())` |
 
 #### exactly_one
 
 | Binding | How it gets its value |
 | --- | --- |
-| [rows](server/import/convert-monitoring-csv.py#L140) (Parameter) | Input supplied by the caller. |
-| [label](server/import/convert-monitoring-csv.py#L140) (Parameter) | Input supplied by the caller. |
-| [rows](server/import/convert-monitoring-csv.py#L141) (Assignment) | `list(rows)` |
+| [rows](server/import/convert-monitoring-csv.py#L146) (Parameter) | Input supplied by the caller. |
+| [label](server/import/convert-monitoring-csv.py#L146) (Parameter) | Input supplied by the caller. |
+| [rows](server/import/convert-monitoring-csv.py#L147) (Assignment) | `list(rows)` |
 
 #### event_counts
 
 | Binding | How it gets its value |
 | --- | --- |
-| [row](server/import/convert-monitoring-csv.py#L147) (Parameter) | Current record being validated or rendered. |
+| [row](server/import/convert-monitoring-csv.py#L153) (Parameter) | Current record being validated or rendered. |
 
 #### hourly_counts
 
 | Binding | How it gets its value |
 | --- | --- |
-| [directory](server/import/convert-monitoring-csv.py#L151) (Parameter) | Directory to inspect, convert or import. |
-| [name](server/import/convert-monitoring-csv.py#L151) (Parameter) | Name used for the current lookup or label. |
-| [day](server/import/convert-monitoring-csv.py#L151) (Parameter) | Input supplied by the caller. |
-| [model_totals](server/import/convert-monitoring-csv.py#L151) (Parameter) | Input supplied by the caller. |
-| [placements](server/import/convert-monitoring-csv.py#L151) (Parameter) | Placement rows for the current model or period. |
-| [sheet](server/import/convert-monitoring-csv.py#L152) (Assignment) | `"Daily & hourly Recommendation CTR"` |
-| [models](server/import/convert-monitoring-csv.py#L155) (Assignment) | `{row["name"] for row in model_totals}` |
-| [row](server/import/convert-monitoring-csv.py#L155) (Loop value) | Current record being validated or rendered. `model_totals}` |
-| [placement_pairs](server/import/convert-monitoring-csv.py#L156) (Assignment) | `{(row["eventKey"], row["model"]) for row in placements}` |
-| [row](server/import/convert-monitoring-csv.py#L156) (Loop value) | Current record being validated or rendered. `placements}` |
-| [counts](server/import/convert-monitoring-csv.py#L157) (Assignment) | Count object or count formatter in this scope. `{}` |
-| [by_placement](server/import/convert-monitoring-csv.py#L158) (Assignment) | `False` |
-| [rows](server/import/convert-monitoring-csv.py#L159) (Assignment) | `matching_rows(directory, sheet, ("Date & Time", "Experiment ID", "Model", "Impressions", "Clicks"),` |
-| [row](server/import/convert-monitoring-csv.py#L161) (Loop value) | Current record being validated or rendered. `rows:` |
-| [model](server/import/convert-monitoring-csv.py#L162) (Assignment) | Model name or model row. `row["Model"]` |
-| [by_placement](server/import/convert-monitoring-csv.py#L165) (Assignment) | `"Placements" in row` |
-| [placement](server/import/convert-monitoring-csv.py#L166) (Assignment) | `row.get("Placements")` |
-| [value](server/import/convert-monitoring-csv.py#L169) (Assignment) | Value being validated, displayed, or transformed. `row["Date & Time"]` |
-| [timestamp](server/import/convert-monitoring-csv.py#L171) (Assignment) | `datetime.strptime(value, "%m/%d/%Y %H:%M:%S")` |
-| [timestamp](server/import/convert-monitoring-csv.py#L173) (Assignment) | `datetime.strptime(value.replace("T", " "), "%Y-%m-%d %H:%M:%S")` |
-| [key](server/import/convert-monitoring-csv.py#L174) (Assignment) | `timestamp.hour, placement, model)` |
-| [expected](server/import/convert-monitoring-csv.py#L180) (Assignment) | `placements if by_placement else model_totals` |
-| [row](server/import/convert-monitoring-csv.py#L181) (Loop value) | Current record being validated or rendered. `expected:` |
-| [placement](server/import/convert-monitoring-csv.py#L182) (Assignment) | `row.get("eventKey")` |
-| [model](server/import/convert-monitoring-csv.py#L183) (Assignment) | Model name or model row. `row["model"] if by_placement else row["name"]` |
-| [metric](server/import/convert-monitoring-csv.py#L184) (Loop value) | `"impressions", "clicks"):` |
-| [total](server/import/convert-monitoring-csv.py#L185) (Assignment) | `sum(values[metric] for (_, key, variant), values in counts.items()` |
-| [_](server/import/convert-monitoring-csv.py#L185) (Loop value) | `counts.items()` |
-| [key](server/import/convert-monitoring-csv.py#L185) (Loop value) | `counts.items()` |
-| [variant](server/import/convert-monitoring-csv.py#L185) (Loop value) | Model shown in the current chart. `counts.items()` |
-| [values](server/import/convert-monitoring-csv.py#L185) (Loop value) | `counts.items()` |
-| [midnight_utc](server/import/convert-monitoring-csv.py#L190) (Assignment) | `datetime.combine(day, datetime.min.time()) - timedelta(hours=7)` |
-| [placement](server/import/convert-monitoring-csv.py#L195) (Loop value) | `(row["eventKey"], row["model"]) if by_placement else (None, row["name"])` |
-| [model](server/import/convert-monitoring-csv.py#L195) (Loop value) | Model name or model row. `(row["eventKey"], row["model"]) if by_placement else (None, row["name"])` |
-| [row](server/import/convert-monitoring-csv.py#L197) (Loop value) | Current record being validated or rendered. `expected` |
-| [hour](server/import/convert-monitoring-csv.py#L199) (Loop value) | `range(24)` |
+| [directory](server/import/convert-monitoring-csv.py#L157) (Parameter) | Directory to inspect, convert or import. |
+| [name](server/import/convert-monitoring-csv.py#L157) (Parameter) | Name used for the current lookup or label. |
+| [day](server/import/convert-monitoring-csv.py#L157) (Parameter) | Input supplied by the caller. |
+| [model_totals](server/import/convert-monitoring-csv.py#L157) (Parameter) | Input supplied by the caller. |
+| [placements](server/import/convert-monitoring-csv.py#L157) (Parameter) | Placement rows for the current model or period. |
+| [sheet](server/import/convert-monitoring-csv.py#L158) (Assignment) | `"Daily & hourly Recommendation CTR"` |
+| [models](server/import/convert-monitoring-csv.py#L161) (Assignment) | `{row["name"] for row in model_totals}` |
+| [row](server/import/convert-monitoring-csv.py#L161) (Loop value) | Current record being validated or rendered. `model_totals}` |
+| [placement_pairs](server/import/convert-monitoring-csv.py#L162) (Assignment) | `{(row["eventKey"], row["model"]) for row in placements}` |
+| [row](server/import/convert-monitoring-csv.py#L162) (Loop value) | Current record being validated or rendered. `placements}` |
+| [counts](server/import/convert-monitoring-csv.py#L163) (Assignment) | Count object or count formatter in this scope. `{}` |
+| [by_placement](server/import/convert-monitoring-csv.py#L164) (Assignment) | `False` |
+| [rows](server/import/convert-monitoring-csv.py#L165) (Assignment) | `matching_rows(directory, sheet, ("Date & Time", "Experiment ID", "Model", "Impressions", "Clicks"),` |
+| [row](server/import/convert-monitoring-csv.py#L167) (Loop value) | Current record being validated or rendered. `rows:` |
+| [model](server/import/convert-monitoring-csv.py#L168) (Assignment) | Model name or model row. `row["Model"]` |
+| [by_placement](server/import/convert-monitoring-csv.py#L171) (Assignment) | `"Placements" in row` |
+| [placement](server/import/convert-monitoring-csv.py#L172) (Assignment) | `row.get("Placements")` |
+| [value](server/import/convert-monitoring-csv.py#L175) (Assignment) | Value being validated, displayed, or transformed. `row["Date & Time"]` |
+| [timestamp](server/import/convert-monitoring-csv.py#L177) (Assignment) | `datetime.strptime(value, "%m/%d/%Y %H:%M:%S")` |
+| [timestamp](server/import/convert-monitoring-csv.py#L179) (Assignment) | `datetime.strptime(value.replace("T", " "), "%Y-%m-%d %H:%M:%S")` |
+| [key](server/import/convert-monitoring-csv.py#L180) (Assignment) | `timestamp.hour, placement, model)` |
+| [expected](server/import/convert-monitoring-csv.py#L186) (Assignment) | `placements if by_placement else model_totals` |
+| [row](server/import/convert-monitoring-csv.py#L187) (Loop value) | Current record being validated or rendered. `expected:` |
+| [placement](server/import/convert-monitoring-csv.py#L188) (Assignment) | `row.get("eventKey")` |
+| [model](server/import/convert-monitoring-csv.py#L189) (Assignment) | Model name or model row. `row["model"] if by_placement else row["name"]` |
+| [metric](server/import/convert-monitoring-csv.py#L190) (Loop value) | `"impressions", "clicks"):` |
+| [total](server/import/convert-monitoring-csv.py#L191) (Assignment) | `sum(values[metric] for (_, key, variant), values in counts.items()` |
+| [_](server/import/convert-monitoring-csv.py#L191) (Loop value) | `counts.items()` |
+| [key](server/import/convert-monitoring-csv.py#L191) (Loop value) | `counts.items()` |
+| [variant](server/import/convert-monitoring-csv.py#L191) (Loop value) | Model shown in the current chart. `counts.items()` |
+| [values](server/import/convert-monitoring-csv.py#L191) (Loop value) | `counts.items()` |
+| [midnight_utc](server/import/convert-monitoring-csv.py#L196) (Assignment) | `datetime.combine(day, datetime.min.time()) - timedelta(hours=7)` |
+| [placement](server/import/convert-monitoring-csv.py#L201) (Loop value) | `(row["eventKey"], row["model"]) if by_placement else (None, row["name"])` |
+| [model](server/import/convert-monitoring-csv.py#L201) (Loop value) | Model name or model row. `(row["eventKey"], row["model"]) if by_placement else (None, row["name"])` |
+| [row](server/import/convert-monitoring-csv.py#L203) (Loop value) | Current record being validated or rendered. `expected` |
+| [hour](server/import/convert-monitoring-csv.py#L205) (Loop value) | `range(24)` |
 
 #### convert
 
 | Binding | How it gets its value |
 | --- | --- |
-| [directory](server/import/convert-monitoring-csv.py#L203) (Parameter) | Directory to inspect, convert or import. |
-| [day](server/import/convert-monitoring-csv.py#L203) (Parameter) | Input supplied by the caller. |
-| [experiment](server/import/convert-monitoring-csv.py#L203) (Parameter) | Experiment configuration or report metadata. |
-| [experiment](server/import/convert-monitoring-csv.py#L204) (Assignment) | Experiment configuration or report metadata. `apply_workbook_configuration(directory, experiment)` |
-| [name](server/import/convert-monitoring-csv.py#L205) (Assignment) | Name used for the current lookup or label. `experiment["name"]` |
-| [models](server/import/convert-monitoring-csv.py#L206) (Assignment) | `model["name"] for model in experiment["models"]]` |
-| [model](server/import/convert-monitoring-csv.py#L206) (Loop value) | Model name or model row. `experiment["models"]]` |
-| [pairs](server/import/convert-monitoring-csv.py#L207) (Assignment) | `(key, model) for key in experiment["eventKeys"] for model in models]` |
-| [key](server/import/convert-monitoring-csv.py#L207) (Loop value) | `experiment["eventKeys"] for model in models]` |
-| [model](server/import/convert-monitoring-csv.py#L207) (Loop value) | Model name or model row. `models]` |
-| [summary](server/import/convert-monitoring-csv.py#L208) (Assignment) | Dashboard KPI values or an import summary in this scope. `exactly_one(matching_rows(directory, "Summary",` |
-| [exposed_users](server/import/convert-monitoring-csv.py#L210) (Assignment) | `whole_number(summary["Exposed User"])` |
-| [daily](server/import/convert-monitoring-csv.py#L211) (Assignment) | `exactly_one(matching_rows(directory, "Daily Exposure Share",` |
-| [overview](server/import/convert-monitoring-csv.py#L218) (Assignment) | `list(matching_rows(directory, "Modal Overview",` |
-| [comparison](server/import/convert-monitoring-csv.py#L220) (Assignment) | `list(matching_rows(directory, "User Engagement & Media Impact",` |
-| [model_totals](server/import/convert-monitoring-csv.py#L222) (Assignment) | `[]` |
-| [model](server/import/convert-monitoring-csv.py#L223) (Loop value) | Model name or model row. `models:` |
-| [row](server/import/convert-monitoring-csv.py#L224) (Assignment) | Current record being validated or rendered. `exactly_one((item for item in overview if item["Model"] == model), model)` |
-| [item](server/import/convert-monitoring-csv.py#L224) (Loop value) | `overview if item["Model"] == model), model)` |
-| [users](server/import/convert-monitoring-csv.py#L225) (Assignment) | `whole_number(row["Exposed User"])` |
-| [placements](server/import/convert-monitoring-csv.py#L230) (Assignment) | Placement rows for the current model or period. `[]` |
-| [key](server/import/convert-monitoring-csv.py#L231) (Loop value) | `pairs:` |
-| [model](server/import/convert-monitoring-csv.py#L231) (Loop value) | Model name or model row. `pairs:` |
-| [row](server/import/convert-monitoring-csv.py#L232) (Assignment) | Current record being validated or rendered. `exactly_one((item for item in comparison if` |
-| [item](server/import/convert-monitoring-csv.py#L232) (Loop value) | `comparison if` |
-| [model](server/import/convert-monitoring-csv.py#L236) (Loop value) | Model name or model row. `model_totals:` |
-| [metric](server/import/convert-monitoring-csv.py#L237) (Loop value) | `"impressions", "clicks"):` |
-| [row](server/import/convert-monitoring-csv.py#L238) (Loop value) | Current record being validated or rendered. `placements if row["model"] == model["name"]):` |
-| [summary_key](server/import/convert-monitoring-csv.py#L240) (Loop value) | `("Total Impressions", "impressions"), ("Total Clicks", "clicks")):` |
-| [metric](server/import/convert-monitoring-csv.py#L240) (Loop value) | `("Total Impressions", "impressions"), ("Total Clicks", "clicks")):` |
-| [row](server/import/convert-monitoring-csv.py#L241) (Loop value) | Current record being validated or rendered. `comparison):` |
-| [hourly](server/import/convert-monitoring-csv.py#L243) (Assignment) | `hourly_counts(directory, name, day, model_totals, placements)` |
-| [day_string](server/import/convert-monitoring-csv.py#L245) (Assignment) | `day.isoformat()` |
-| [model](server/import/convert-monitoring-csv.py#L254) (Loop value) | Model name or model row. `model_totals])],` |
+| [directory](server/import/convert-monitoring-csv.py#L209) (Parameter) | Directory to inspect, convert or import. |
+| [day](server/import/convert-monitoring-csv.py#L209) (Parameter) | Input supplied by the caller. |
+| [experiment](server/import/convert-monitoring-csv.py#L209) (Parameter) | Experiment configuration or report metadata. |
+| [experiment](server/import/convert-monitoring-csv.py#L210) (Assignment) | Experiment configuration or report metadata. `apply_workbook_configuration(directory, experiment)` |
+| [name](server/import/convert-monitoring-csv.py#L211) (Assignment) | Name used for the current lookup or label. `experiment["name"]` |
+| [models](server/import/convert-monitoring-csv.py#L212) (Assignment) | `model["name"] for model in experiment["models"]]` |
+| [model](server/import/convert-monitoring-csv.py#L212) (Loop value) | Model name or model row. `experiment["models"]]` |
+| [pairs](server/import/convert-monitoring-csv.py#L213) (Assignment) | `(key, model) for key in experiment["eventKeys"] for model in models]` |
+| [key](server/import/convert-monitoring-csv.py#L213) (Loop value) | `experiment["eventKeys"] for model in models]` |
+| [model](server/import/convert-monitoring-csv.py#L213) (Loop value) | Model name or model row. `models]` |
+| [summary](server/import/convert-monitoring-csv.py#L214) (Assignment) | Dashboard KPI values or an import summary in this scope. `exactly_one(matching_rows(directory, "Summary",` |
+| [exposed_users](server/import/convert-monitoring-csv.py#L216) (Assignment) | `whole_number(summary["Exposed User"])` |
+| [daily](server/import/convert-monitoring-csv.py#L217) (Assignment) | `exactly_one(matching_rows(directory, "Daily Exposure Share",` |
+| [overview](server/import/convert-monitoring-csv.py#L224) (Assignment) | `list(matching_rows(directory, "Modal Overview",` |
+| [comparison](server/import/convert-monitoring-csv.py#L226) (Assignment) | `list(matching_rows(directory, "User Engagement & Media Impact",` |
+| [model_totals](server/import/convert-monitoring-csv.py#L228) (Assignment) | `[]` |
+| [model](server/import/convert-monitoring-csv.py#L229) (Loop value) | Model name or model row. `models:` |
+| [row](server/import/convert-monitoring-csv.py#L230) (Assignment) | Current record being validated or rendered. `exactly_one((item for item in overview if item["Model"] == model), model)` |
+| [item](server/import/convert-monitoring-csv.py#L230) (Loop value) | `overview if item["Model"] == model), model)` |
+| [users](server/import/convert-monitoring-csv.py#L231) (Assignment) | `whole_number(row["Exposed User"])` |
+| [placements](server/import/convert-monitoring-csv.py#L236) (Assignment) | Placement rows for the current model or period. `[]` |
+| [key](server/import/convert-monitoring-csv.py#L237) (Loop value) | `pairs:` |
+| [model](server/import/convert-monitoring-csv.py#L237) (Loop value) | Model name or model row. `pairs:` |
+| [row](server/import/convert-monitoring-csv.py#L238) (Assignment) | Current record being validated or rendered. `exactly_one((item for item in comparison if` |
+| [item](server/import/convert-monitoring-csv.py#L238) (Loop value) | `comparison if` |
+| [model](server/import/convert-monitoring-csv.py#L242) (Loop value) | Model name or model row. `model_totals:` |
+| [metric](server/import/convert-monitoring-csv.py#L243) (Loop value) | `"impressions", "clicks"):` |
+| [row](server/import/convert-monitoring-csv.py#L244) (Loop value) | Current record being validated or rendered. `placements if row["model"] == model["name"]):` |
+| [summary_key](server/import/convert-monitoring-csv.py#L246) (Loop value) | `("Total Impressions", "impressions"), ("Total Clicks", "clicks")):` |
+| [metric](server/import/convert-monitoring-csv.py#L246) (Loop value) | `("Total Impressions", "impressions"), ("Total Clicks", "clicks")):` |
+| [row](server/import/convert-monitoring-csv.py#L247) (Loop value) | Current record being validated or rendered. `comparison):` |
+| [hourly](server/import/convert-monitoring-csv.py#L249) (Assignment) | `hourly_counts(directory, name, day, model_totals, placements)` |
+| [day_string](server/import/convert-monitoring-csv.py#L251) (Assignment) | `day.isoformat()` |
+| [model](server/import/convert-monitoring-csv.py#L260) (Loop value) | Model name or model row. `model_totals])],` |
 
 #### main
 
 | Binding | How it gets its value |
 | --- | --- |
-| [experiment](server/import/convert-monitoring-csv.py#L260) (Assignment) | Experiment configuration or report metadata. `None` |
-| [summary](server/import/convert-monitoring-csv.py#L262) (Assignment) | Dashboard KPI values or an import summary in this scope. `dict(converted=0, skipped=0, failed=0)` |
-| [folders](server/import/convert-monitoring-csv.py#L263) (Assignment) | `path for path in DATA.iterdir() if path.is_dir() and DATE_FOLDER.fullmatch(path.name))` |
-| [path](server/import/convert-monitoring-csv.py#L263) (Loop value) | `DATA.iterdir() if path.is_dir() and DATE_FOLDER.fullmatch(path.name))` |
-| [source](server/import/convert-monitoring-csv.py#L264) (Loop value) | `sorted(folders):` |
-| [day](server/import/convert-monitoring-csv.py#L266) (Assignment) | `datetime.strptime(source.name, "%d-%m-%Y").date()` |
-| [output](server/import/convert-monitoring-csv.py#L267) (Assignment) | `INBOX / ("monitoring-{}.json".format(day.isoformat()))` |
-| [experiment](server/import/convert-monitoring-csv.py#L273) (Assignment) | Experiment configuration or report metadata. `load_experiment(os.environ.get("MONITORING_EXPERIMENT_NAME", "Rekomendasi"))` |
-| [report](server/import/convert-monitoring-csv.py#L274) (Assignment) | Published aggregate data or the browser view model. `convert(source, day, experiment)` |
-| [payload](server/import/convert-monitoring-csv.py#L275) (Assignment) | `json.dumps(report, ensure_ascii=False, indent=2) + "\n"` |
-| [stream](server/import/convert-monitoring-csv.py#L276) (Context value) | `output.open("x", encoding="utf-8") as stream:` |
-| [error](server/import/convert-monitoring-csv.py#L283) (Caught error) | Error caught by the surrounding handler. |
+| [experiment](server/import/convert-monitoring-csv.py#L397) (Assignment) | Experiment configuration or report metadata. `None` |
+| [summary](server/import/convert-monitoring-csv.py#L399) (Assignment) | Dashboard KPI values or an import summary in this scope. `dict(converted=0, skipped=0, failed=0)` |
+| [folders](server/import/convert-monitoring-csv.py#L400) (Assignment) | `path for path in DATA.iterdir() if path.is_dir() and DATE_FOLDER.fullmatch(path.name))` |
+| [path](server/import/convert-monitoring-csv.py#L400) (Loop value) | `DATA.iterdir() if path.is_dir() and DATE_FOLDER.fullmatch(path.name))` |
+| [source](server/import/convert-monitoring-csv.py#L401) (Loop value) | `sorted(folders):` |
+| [day](server/import/convert-monitoring-csv.py#L403) (Assignment) | `datetime.strptime(source.name, "%d-%m-%Y").date()` |
+| [output](server/import/convert-monitoring-csv.py#L404) (Assignment) | `INBOX / ("monitoring-{}.json".format(day.isoformat()))` |
+| [experiment](server/import/convert-monitoring-csv.py#L410) (Assignment) | Experiment configuration or report metadata. `load_experiment(os.environ.get("MONITORING_EXPERIMENT_NAME", "Rekomendasi"))` |
+| [report](server/import/convert-monitoring-csv.py#L411) (Assignment) | Published aggregate data or the browser view model. `convert(source, day, experiment)` |
+| [payload](server/import/convert-monitoring-csv.py#L412) (Assignment) | `json.dumps(report, ensure_ascii=False, indent=2) + "\n"` |
+| [stream](server/import/convert-monitoring-csv.py#L413) (Context value) | `output.open("x", encoding="utf-8") as stream:` |
+| [error](server/import/convert-monitoring-csv.py#L420) (Caught error) | Error caught by the surrounding handler. |
 
 ### [server/import/import-monitoring-batch.js](server/import/import-monitoring-batch.js)
 
